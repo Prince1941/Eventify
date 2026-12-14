@@ -27,14 +27,16 @@ export default function ManageRegistrationsPage() {
 
   const enrichedRegistrations = registrations
     .map((reg) => {
+      const email = reg.studentEmail || reg.userEmail || '';
       const event = eventsById.get(reg.eventId);
-      const student = usersByEmail.get(reg.userEmail.toLowerCase());
+      const student = usersByEmail.get(email.toLowerCase());
       return {
         ...reg,
+        userEmail: email,
         eventTitle: event?.title || 'Unknown Event',
         eventCategory: event?.category || 'General',
         eventDate: event?.date || '—',
-        studentName: student?.name || reg.userEmail,
+        studentName: reg.studentName || student?.name || email,
         studentDepartment: student?.department || 'Student',
       };
     })

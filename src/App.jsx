@@ -3,6 +3,7 @@ import Layout from './components/Layout';
 import ProtectedRoute from './components/ProtectedRoute';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import AdminDashboard from './pages/AdminDashboard';
+import EventDetails from './pages/EventDetails';
 import EventsPage from './pages/EventsPage';
 import LoginPage from './pages/LoginPage';
 import ManageEvents from './pages/ManageEvents';
@@ -37,6 +38,7 @@ export default function App() {
           <Route element={<ProtectedRoute allowedRoles={['student', 'admin']} />}>
             <Route element={<Layout />}>
               <Route path="/events" element={<EventsPage />} />
+              <Route path="/events/:eventId" element={<EventDetails />} />
 
               {/* Student-only protected routes */}
               <Route element={<ProtectedRoute allowedRoles={['student']} />}>

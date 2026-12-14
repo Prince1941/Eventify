@@ -39,7 +39,7 @@ export default function EventsPage() {
     const isRegistered = registeredIds.has(eventId);
     const result = isRegistered
       ? cancelRegistration(eventId, user.email)
-      : registerForEvent(eventId, user.email);
+      : registerForEvent(eventId, user);
 
     if (result.success) {
       setEvents(getEvents());

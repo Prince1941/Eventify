@@ -1,7 +1,10 @@
 import {
+  cancelRegistration,
   deleteEvent as deleteEventFromStorage,
   getEvents,
   getRegistrations,
+  getUserRegistrations,
+  registerForEvent,
   saveEvents,
 } from './storage';
 
@@ -194,4 +197,53 @@ export function removeEvent(eventId, { force = false } = {}) {
     success: true,
     events: remainingEvents,
   };
+}
+
+/**
+ * Calculate available seats for an event.
+ */
+export function getAvailableSeats(event) {
+  if (!event) return 0;
+  const capacity = Number(event.capacity) || 0;
+  const active = Number(event.registeredCount) || 0;
+  return Math.max(0, capacity - active);
+}
+
+/**
+ * Check whether a student has an active registration for the given event.
+ */
+export function getStudentEventRegistration(eventId, studentEmail) {
+  if (!eventId || !studentEmail) return null;
+  return (
+    getUserRegistrations(studentEmail).find((reg) => reg.eventId === eventId) ||
+    null
+  );
+}
+
+/**
+ * Register a logged-in student for an event, enforcing role, status, capacity, and duplicate rules.
+ */
+export function registerStudentForEvent(eventId, user) {
+  if (!user || user.role !== 'student') {
+    return {
+      success: false,
+      message: 'Only student accounts can register for events.',
+    };
+  }
+
+  return registerForEvent(eventId, user);
+}
+
+/**
+ * Cancel an active student registration for an event.
+ */
+export function cancelStudentRegistration(eventId, user) {
+  if (!user || user.role !== 'student') {
+    return {
+      success: false,
+      message: 'Only student accounts can cancel student registrations.',
+    };
+  }
+
+  return cancelRegistration(eventId, user.email);
 }
