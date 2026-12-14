@@ -1,9 +1,15 @@
-import { INITIAL_EVENTS, INITIAL_REGISTRATIONS } from '../data/initialData';
+import {
+  CATEGORY_IMAGES,
+  INITIAL_ACTIVITIES,
+  INITIAL_EVENTS,
+  INITIAL_REGISTRATIONS,
+} from '../data/initialData';
 
 const STORAGE_KEYS = {
   AUTH_USER: 'eventify_auth_user',
   EVENTS: 'eventify_events',
   REGISTRATIONS: 'eventify_registrations',
+  ACTIVITIES: 'eventify_activities',
   INITIALIZED: 'eventify_initialized',
 };
 
@@ -25,12 +31,23 @@ function safeWrite(key, value) {
   }
 }
 
-// Seed initial events and registrations once on first app launch
+function withResolvedImage(event) {
+  return {
+    ...event,
+    image:
+      event.image ||
+      CATEGORY_IMAGES[event.category] ||
+      CATEGORY_IMAGES.Technical,
+  };
+}
+
+// Seed initial events, registrations, and activity once on first app launch
 export function initializeStorage() {
   const isInitialized = localStorage.getItem(STORAGE_KEYS.INITIALIZED);
   if (!isInitialized) {
     safeWrite(STORAGE_KEYS.EVENTS, INITIAL_EVENTS);
     safeWrite(STORAGE_KEYS.REGISTRATIONS, INITIAL_REGISTRATIONS);
+    safeWrite(STORAGE_KEYS.ACTIVITIES, INITIAL_ACTIVITIES);
     localStorage.setItem(STORAGE_KEYS.INITIALIZED, 'true');
   }
 }
@@ -48,10 +65,29 @@ export function clearStoredUser() {
   localStorage.removeItem(STORAGE_KEYS.AUTH_USER);
 }
 
+// Activity log helpers
+export function getActivities() {
+  initializeStorage();
+  return safeRead(STORAGE_KEYS.ACTIVITIES, INITIAL_ACTIVITIES);
+}
+
+export function addActivity(message, type = 'info') {
+  const activities = getActivities();
+  const next = {
+    id: `act-${Date.now()}`,
+    type,
+    message,
+    timeLabel: 'Just now',
+  };
+  safeWrite(STORAGE_KEYS.ACTIVITIES, [next, ...activities].slice(0, 12));
+  return next;
+}
+
 // Event CRUD helpers
 export function getEvents() {
   initializeStorage();
-  return safeRead(STORAGE_KEYS.EVENTS, INITIAL_EVENTS);
+  const events = safeRead(STORAGE_KEYS.EVENTS, INITIAL_EVENTS);
+  return events.map(withResolvedImage);
 }
 
 export function saveEvents(events) {
@@ -60,25 +96,55 @@ export function saveEvents(events) {
 
 export function addEvent(newEvent) {
   const events = getEvents();
-  const created = {
+  const created = withResolvedImage({
     ...newEvent,
     id: `evt-${Date.now()}`,
     registeredCount: Number(newEvent.registeredCount) || 0,
     capacity: Number(newEvent.capacity) || 50,
     status: newEvent.status || 'Upcoming',
-  };
+  });
   const updated = [created, ...events];
   saveEvents(updated);
+  addActivity(`New event created: ${created.title}`, 'event');
   return created;
 }
 
-export function deleteEvent(eventId) {
-  const events = getEvents().filter((event) => event.id !== eventId);
-  saveEvents(events);
+export function updateEvent(eventId, updates) {
+  const events = getEvents();
+  let updatedItem = null;
 
-  const registrations = getRegistrations().filter((reg) => reg.eventId !== eventId);
+  const nextEvents = events.map((event) => {
+    if (event.id !== eventId) return event;
+    updatedItem = withResolvedImage({
+      ...event,
+      ...updates,
+      capacity: Number(updates.capacity) || event.capacity,
+    });
+    return updatedItem;
+  });
+
+  saveEvents(nextEvents);
+  if (updatedItem) {
+    addActivity(`Event updated: ${updatedItem.title}`, 'update');
+  }
+  return updatedItem;
+}
+
+export function deleteEvent(eventId) {
+  const events = getEvents();
+  const target = events.find((event) => event.id === eventId);
+  const remainingEvents = events.filter((event) => event.id !== eventId);
+  saveEvents(remainingEvents);
+
+  const registrations = getRegistrations().filter(
+    (reg) => reg.eventId !== eventId
+  );
   safeWrite(STORAGE_KEYS.REGISTRATIONS, registrations);
-  return events;
+
+  if (target) {
+    addActivity(`Event deleted: ${target.title}`, 'delete');
+  }
+  return remainingEvents;
 }
 
 // Student registration helpers
@@ -98,7 +164,10 @@ export function registerForEvent(eventId, userEmail) {
   );
 
   if (alreadyRegistered) {
-    return { success: false, message: 'You are already registered for this event.' };
+    return {
+      success: false,
+      message: 'You are already registered for this event.',
+    };
   }
 
   const events = getEvents();
@@ -126,8 +195,9 @@ export function registerForEvent(eventId, userEmail) {
       : event
   );
   saveEvents(updatedEvents);
+  addActivity(`Registered for ${targetEvent.title}`, 'registration');
 
-  return { success: true, registration: newRegistration };
+  return { success: true, registration: newRegistration, event: targetEvent };
 }
 
 export function cancelRegistration(eventId, userEmail) {
@@ -145,18 +215,25 @@ export function cancelRegistration(eventId, userEmail) {
   );
   safeWrite(STORAGE_KEYS.REGISTRATIONS, remaining);
 
-  const updatedEvents = getEvents().map((event) =>
+  const events = getEvents();
+  const targetEvent = events.find((event) => event.id === eventId);
+  const updatedEvents = events.map((event) =>
     event.id === eventId
       ? { ...event, registeredCount: Math.max(0, event.registeredCount - 1) }
       : event
   );
   saveEvents(updatedEvents);
 
-  return { success: true };
+  if (targetEvent) {
+    addActivity(`Cancelled registration for ${targetEvent.title}`, 'cancel');
+  }
+
+  return { success: true, event: targetEvent };
 }
 
 export function resetDemoData() {
   safeWrite(STORAGE_KEYS.EVENTS, INITIAL_EVENTS);
   safeWrite(STORAGE_KEYS.REGISTRATIONS, INITIAL_REGISTRATIONS);
+  safeWrite(STORAGE_KEYS.ACTIVITIES, INITIAL_ACTIVITIES);
   localStorage.setItem(STORAGE_KEYS.INITIALIZED, 'true');
 }

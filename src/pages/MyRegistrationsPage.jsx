@@ -2,7 +2,10 @@ import { ClipboardCheck, Compass } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import EventCard from '../components/EventCard';
+import EventDetailsModal from '../components/EventDetailsModal';
+import Button from '../components/ui/Button';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 import {
   cancelRegistration,
   getEvents,
@@ -11,10 +14,13 @@ import {
 
 export default function MyRegistrationsPage() {
   const { user } = useAuth();
+  const { toast } = useToast();
+
   const [events, setEvents] = useState(() => getEvents());
   const [registrations, setRegistrations] = useState(() =>
     getUserRegistrations(user.email)
   );
+  const [selectedEvent, setSelectedEvent] = useState(null);
 
   const registeredEvents = registrations
     .map((reg) => {
@@ -26,8 +32,14 @@ export default function MyRegistrationsPage() {
   function handleCancel(eventId) {
     const result = cancelRegistration(eventId, user.email);
     if (result.success) {
+      toast.info(
+        'Registration cancelled',
+        `Your pass for "${result.event?.title}" was cancelled.`
+      );
       setEvents(getEvents());
       setRegistrations(getUserRegistrations(user.email));
+    } else {
+      toast.error('Cancellation failed', result.message);
     }
   }
 
@@ -39,16 +51,16 @@ export default function MyRegistrationsPage() {
             My Registrations
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Events you have registered for ({registeredEvents.length} total).
+            You are currently confirmed for {registeredEvents.length} campus{' '}
+            {registeredEvents.length === 1 ? 'event' : 'events'}.
           </p>
         </div>
 
-        <Link
-          to="/events"
-          className="inline-flex items-center gap-2 self-start rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-100"
-        >
-          <Compass className="h-4 w-4" />
-          Browse More Events
+        <Link to="/events">
+          <Button variant="outline">
+            <Compass className="h-4 w-4" />
+            Browse More Events
+          </Button>
         </Link>
       </div>
 
@@ -59,27 +71,35 @@ export default function MyRegistrationsPage() {
             No registrations yet
           </h2>
           <p className="mt-1 text-sm text-slate-500">
-            Browse upcoming college events and register to see them listed here.
+            Browse upcoming college events and reserve your seat to see them
+            listed here.
           </p>
-          <Link
-            to="/events"
-            className="mt-5 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-indigo-700"
-          >
-            Browse Events
+          <Link to="/events" className="mt-5 inline-block">
+            <Button variant="primary">Browse Events</Button>
           </Link>
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-          {registeredEvents.map((event) => (
+          {registeredEvents.map((event, idx) => (
             <EventCard
               key={event.id}
+              index={idx}
               event={event}
               isRegistered
               onRegisterToggle={handleCancel}
+              onViewDetails={(evt) => setSelectedEvent(evt)}
             />
           ))}
         </div>
       )}
+
+      <EventDetailsModal
+        event={selectedEvent}
+        isOpen={Boolean(selectedEvent)}
+        onClose={() => setSelectedEvent(null)}
+        isRegistered
+        onRegisterToggle={handleCancel}
+      />
     </div>
   );
 }

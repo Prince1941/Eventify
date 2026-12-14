@@ -1,132 +1,195 @@
+import { motion } from 'framer-motion';
 import {
   Calendar,
   CheckCircle2,
   Clock,
+  Eye,
   MapPin,
+  Pencil,
   Trash2,
   Users,
 } from 'lucide-react';
+import Button from './ui/Button';
 
 const CATEGORY_STYLES = {
-  Technical: 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-100',
-  Cultural: 'bg-pink-50 text-pink-700 ring-1 ring-pink-100',
-  Workshop: 'bg-amber-50 text-amber-700 ring-1 ring-amber-100',
-  Sports: 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-100',
-  Seminar: 'bg-sky-50 text-sky-700 ring-1 ring-sky-100',
+  Technical: 'bg-indigo-600/90 text-white',
+  Cultural: 'bg-violet-600/90 text-white',
+  Workshop: 'bg-blue-600/90 text-white',
+  Sports: 'bg-emerald-600/90 text-white',
+  Seminar: 'bg-slate-800/90 text-white',
 };
 
 export default function EventCard({
   event,
   isRegistered = false,
   onRegisterToggle,
+  onViewDetails,
+  onEdit,
   onDelete,
-  showCapacityBar = true,
+  index = 0,
 }) {
   const categoryBadge =
-    CATEGORY_STYLES[event.category] ||
-    'bg-slate-100 text-slate-700 ring-1 ring-slate-200';
+    CATEGORY_STYLES[event.category] || 'bg-indigo-600/90 text-white';
 
   const capacity = Math.max(1, Number(event.capacity) || 1);
   const registered = Number(event.registeredCount) || 0;
+  const availableSeats = Math.max(0, capacity - registered);
   const fillPercent = Math.min(100, Math.round((registered / capacity) * 100));
-  const isFull = registered >= capacity && !isRegistered;
+  const isFull = availableSeats === 0 && !isRegistered;
 
   return (
-    <article className="group flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-200 hover:shadow-md">
-      <div>
-        <div className="mb-3 flex items-center justify-between gap-2">
+    <motion.article
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.22, delay: index * 0.04, ease: 'easeOut' }}
+      className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs transition-all duration-200 hover:-translate-y-1 hover:border-indigo-200/80 hover:shadow-lg hover:shadow-indigo-950/5"
+    >
+      {/* 16:9 High-Quality Cover Image with Hover Zoom */}
+      <div className="relative aspect-video w-full overflow-hidden bg-slate-100">
+        <img
+          src={event.image}
+          alt={event.title}
+          loading="lazy"
+          className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
+        />
+
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/55 via-slate-950/10 to-transparent" />
+
+        <div className="absolute top-3 right-3 left-3 flex items-center justify-between gap-2">
           <span
-            className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${categoryBadge}`}
+            className={`rounded-full px-2.5 py-1 text-[11px] font-semibold tracking-wide shadow-xs backdrop-blur-sm ${categoryBadge}`}
           >
             {event.category}
           </span>
 
-          <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-500">
-            <Users className="h-3.5 w-3.5 text-slate-400" />
-            {registered} / {capacity}
+          {isRegistered && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/95 px-2.5 py-1 text-[11px] font-semibold text-white shadow-xs backdrop-blur-sm">
+              <CheckCircle2 className="h-3 w-3" />
+              Registered
+            </span>
+          )}
+        </div>
+
+        <div className="absolute right-3 bottom-2.5 left-3 flex items-center justify-between text-[11px] font-medium text-white/95">
+          <span className="truncate drop-shadow-xs">By {event.organizer}</span>
+          <span
+            className={`shrink-0 rounded-md px-2 py-0.5 backdrop-blur-sm ${
+              availableSeats === 0
+                ? 'bg-red-500/85 text-white'
+                : availableSeats <= 15
+                  ? 'bg-amber-500/85 text-white'
+                  : 'bg-slate-900/60 text-white'
+            }`}
+          >
+            {availableSeats === 0
+              ? 'Full'
+              : `${availableSeats} seats left`}
           </span>
         </div>
+      </div>
 
-        <h3 className="text-base font-semibold text-slate-900 transition-colors group-hover:text-indigo-700">
-          {event.title}
-        </h3>
+      {/* Card Body */}
+      <div className="flex flex-1 flex-col justify-between p-5">
+        <div>
+          <h3 className="line-clamp-2 text-base font-semibold leading-snug text-slate-900 transition-colors group-hover:text-indigo-700">
+            {event.title}
+          </h3>
 
-        <p className="mt-1.5 line-clamp-2 text-sm leading-relaxed text-slate-600">
-          {event.description}
-        </p>
+          <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-slate-500">
+            {event.description}
+          </p>
 
-        <div className="mt-4 space-y-2 text-xs text-slate-500">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            <span className="inline-flex items-center gap-1.5">
-              <Calendar className="h-3.5 w-3.5 text-slate-400" />
-              {event.date}
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <Clock className="h-3.5 w-3.5 text-slate-400" />
-              {event.time}
-            </span>
+          <div className="mt-4 space-y-2 text-xs text-slate-600">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <span className="inline-flex items-center gap-1.5 font-medium">
+                <Calendar className="h-3.5 w-3.5 text-indigo-500" />
+                {event.date}
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Clock className="h-3.5 w-3.5 text-indigo-500" />
+                {event.time}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <MapPin className="h-3.5 w-3.5 shrink-0 text-indigo-500" />
+              <span className="truncate">{event.venue}</span>
+            </div>
           </div>
 
-          <div className="flex items-center gap-1.5">
-            <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-            <span className="truncate">{event.venue}</span>
-          </div>
-        </div>
-
-        {showCapacityBar && (
+          {/* Seat Occupancy Bar */}
           <div className="mt-4">
-            <div className="mb-1 flex items-center justify-between text-[11px] text-slate-500">
-              <span>Seat occupancy</span>
+            <div className="mb-1.5 flex items-center justify-between text-[11px]">
+              <span className="inline-flex items-center gap-1 font-medium text-slate-500">
+                <Users className="h-3 w-3 text-slate-400" />
+                {registered} / {capacity} seats filled
+              </span>
               <span className="font-semibold text-slate-700">{fillPercent}%</span>
             </div>
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
               <div
                 className={`h-full rounded-full transition-all duration-300 ${
-                  fillPercent >= 90 ? 'bg-amber-500' : 'bg-indigo-600'
+                  fillPercent >= 90
+                    ? 'bg-amber-500'
+                    : 'bg-gradient-to-r from-indigo-600 to-violet-600'
                 }`}
                 style={{ width: `${fillPercent}%` }}
               />
             </div>
           </div>
-        )}
-      </div>
+        </div>
 
-      <div className="mt-5 flex items-center justify-between gap-3 border-t border-slate-100 pt-4">
-        <span className="truncate text-xs font-medium text-slate-500">
-          By {event.organizer}
-        </span>
+        {/* Action Footer */}
+        <div className="mt-5 flex items-center gap-2 border-t border-slate-100 pt-4">
+          {onRegisterToggle && (
+            <Button
+              size="sm"
+              variant={isRegistered ? 'secondary' : 'primary'}
+              disabled={isFull}
+              onClick={() => onRegisterToggle(event.id)}
+              className="flex-1"
+            >
+              {isRegistered ? 'Cancel Pass' : isFull ? 'Event Full' : 'Register'}
+            </Button>
+          )}
 
-        {onRegisterToggle ? (
-          <button
-            type="button"
-            disabled={isFull}
-            onClick={() => onRegisterToggle(event.id)}
-            className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-all duration-150 ${
-              isRegistered
-                ? 'border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                : isFull
-                  ? 'cursor-not-allowed bg-slate-100 text-slate-400'
-                  : 'bg-indigo-600 text-white shadow-2xs hover:bg-indigo-700'
-            }`}
-          >
-            {isRegistered && <CheckCircle2 className="h-3.5 w-3.5" />}
-            {isRegistered ? 'Registered (Cancel)' : isFull ? 'Event Full' : 'Register Now'}
-          </button>
-        ) : onDelete ? (
-          <button
-            type="button"
-            onClick={() => onDelete(event.id)}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 transition-colors hover:bg-red-100"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-            Delete
-          </button>
-        ) : (
-          <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600">
-            {event.status || 'Upcoming'}
-          </span>
-        )}
+          {onViewDetails && (
+            <Button
+              size="sm"
+              variant={onRegisterToggle ? 'outline' : 'secondary'}
+              onClick={() => onViewDetails(event)}
+              className={!onRegisterToggle && !onEdit && !onDelete ? 'flex-1' : ''}
+            >
+              <Eye className="h-3.5 w-3.5" />
+              Details
+            </Button>
+          )}
+
+          {onEdit && (
+            <Button
+              size="iconSm"
+              variant="outline"
+              aria-label={`Edit ${event.title}`}
+              title="Edit event"
+              onClick={() => onEdit(event)}
+            >
+              <Pencil className="h-3.5 w-3.5" />
+            </Button>
+          )}
+
+          {onDelete && (
+            <Button
+              size="iconSm"
+              variant="dangerOutline"
+              aria-label={`Delete ${event.title}`}
+              title="Delete event"
+              onClick={() => onDelete(event)}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </Button>
+          )}
+        </div>
       </div>
-    </article>
+    </motion.article>
   );
 }

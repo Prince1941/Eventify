@@ -1,3 +1,17 @@
+import culturalImg from '../assets/events/cultural.jpg';
+import hackathonImg from '../assets/events/hackathon.jpg';
+import seminarImg from '../assets/events/seminar.jpg';
+import sportsImg from '../assets/events/sports.jpg';
+import workshopImg from '../assets/events/workshop.jpg';
+
+export const CATEGORY_IMAGES = {
+  Technical: hackathonImg,
+  Cultural: culturalImg,
+  Workshop: workshopImg,
+  Sports: sportsImg,
+  Seminar: seminarImg,
+};
+
 // Demo user accounts for Eventify authentication
 // Note: In a production app, passwords and auth would be handled by a backend server.
 export const DEMO_USERS = [
@@ -34,6 +48,7 @@ export const INITIAL_EVENTS = [
     capacity: 120,
     registeredCount: 84,
     status: 'Upcoming',
+    image: hackathonImg,
     description:
       'Collaborate in teams of up to 4 to build innovative software prototypes addressing campus and sustainability challenges.',
   },
@@ -48,6 +63,7 @@ export const INITIAL_EVENTS = [
     capacity: 300,
     registeredCount: 215,
     status: 'Upcoming',
+    image: culturalImg,
     description:
       'An evening of live student bands, classical fusion dance performances, and stage theatre celebrating campus talent.',
   },
@@ -62,6 +78,7 @@ export const INITIAL_EVENTS = [
     capacity: 60,
     registeredCount: 47,
     status: 'Upcoming',
+    image: workshopImg,
     description:
       'Learn how to design, build, and deploy modern React applications powered by REST APIs and generative AI tools.',
   },
@@ -76,6 +93,7 @@ export const INITIAL_EVENTS = [
     capacity: 80,
     registeredCount: 52,
     status: 'Upcoming',
+    image: sportsImg,
     description:
       'Annual knockout tournament open to all undergraduate and postgraduate students across engineering and science departments.',
   },
@@ -90,6 +108,7 @@ export const INITIAL_EVENTS = [
     capacity: 100,
     registeredCount: 68,
     status: 'Upcoming',
+    image: seminarImg,
     description:
       'Alumni founders share practical lessons on validating ideas, building MVPs in college, and pitching to early-stage investors.',
   },
@@ -102,5 +121,27 @@ export const INITIAL_REGISTRATIONS = [
     eventId: 'evt-101',
     userEmail: 'student@eventify.com',
     registeredAt: '2026-03-01T10:30:00.000Z',
+  },
+];
+
+// Initial activity items for dashboards and notification popover
+export const INITIAL_ACTIVITIES = [
+  {
+    id: 'act-1',
+    type: 'registration',
+    message: 'Confirmed seat for HackSprint 2026: 24-Hour College Hackathon',
+    timeLabel: '2 hours ago',
+  },
+  {
+    id: 'act-2',
+    type: 'event',
+    message: 'New event published: Startup Founders Fireside Chat',
+    timeLabel: 'Yesterday',
+  },
+  {
+    id: 'act-3',
+    type: 'update',
+    message: 'Aura Cultural Night reached 72% seat capacity',
+    timeLabel: '2 days ago',
   },
 ];

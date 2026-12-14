@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import Layout from './components/Layout';
 import ProtectedRoute from './components/ProtectedRoute';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { ToastProvider } from './context/ToastContext';
 import AdminDashboard from './pages/AdminDashboard';
 import EventsPage from './pages/EventsPage';
 import LoginPage from './pages/LoginPage';
@@ -26,42 +27,44 @@ function HomeRedirect() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<HomeRedirect />} />
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/unauthorized" element={<UnauthorizedPage />} />
+    <ToastProvider>
+      <AuthProvider>
+        <BrowserRouter>
+          <Routes>
+            <Route path="/" element={<HomeRedirect />} />
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/unauthorized" element={<UnauthorizedPage />} />
 
-          {/* Authenticated shared shell layout */}
-          <Route element={<ProtectedRoute allowedRoles={['student', 'admin']} />}>
-            <Route element={<Layout />}>
-              <Route path="/events" element={<EventsPage />} />
+            {/* Authenticated shared shell layout */}
+            <Route element={<ProtectedRoute allowedRoles={['student', 'admin']} />}>
+              <Route element={<Layout />}>
+                <Route path="/events" element={<EventsPage />} />
 
-              {/* Student-only protected routes */}
-              <Route element={<ProtectedRoute allowedRoles={['student']} />}>
-                <Route path="/student" element={<StudentDashboard />} />
-                <Route
-                  path="/student/registrations"
-                  element={<MyRegistrationsPage />}
-                />
-              </Route>
+                {/* Student-only protected routes */}
+                <Route element={<ProtectedRoute allowedRoles={['student']} />}>
+                  <Route path="/student" element={<StudentDashboard />} />
+                  <Route
+                    path="/student/registrations"
+                    element={<MyRegistrationsPage />}
+                  />
+                </Route>
 
-              {/* Admin-only protected routes */}
-              <Route element={<ProtectedRoute allowedRoles={['admin']} />}>
-                <Route path="/admin" element={<AdminDashboard />} />
-                <Route path="/admin/events" element={<ManageEventsPage />} />
-                <Route
-                  path="/admin/registrations"
-                  element={<ManageRegistrationsPage />}
-                />
+                {/* Admin-only protected routes */}
+                <Route element={<ProtectedRoute allowedRoles={['admin']} />}>
+                  <Route path="/admin" element={<AdminDashboard />} />
+                  <Route path="/admin/events" element={<ManageEventsPage />} />
+                  <Route
+                    path="/admin/registrations"
+                    element={<ManageRegistrationsPage />}
+                  />
+                </Route>
               </Route>
             </Route>
-          </Route>
 
-          <Route path="*" element={<NotFoundPage />} />
-        </Routes>
-      </BrowserRouter>
-    </AuthProvider>
+            <Route path="*" element={<NotFoundPage />} />
+          </Routes>
+        </BrowserRouter>
+      </AuthProvider>
+    </ToastProvider>
   );
 }
