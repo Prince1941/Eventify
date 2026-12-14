@@ -1,11 +1,19 @@
+import { motion } from 'framer-motion';
 import {
   ArrowRight,
+  Building2,
+  Calendar,
   CalendarCheck2,
   CalendarDays,
+  CheckCircle2,
   ClipboardCheck,
+  Clock,
   Compass,
+  Eye,
+  MapPin,
   Sparkles,
   Ticket,
+  Users,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -55,7 +63,7 @@ export default function StudentDashboard() {
       registrations
         .map((reg) => {
           const event = eventsById.get(reg.eventId);
-          return event
+          return event && event.status !== 'Cancelled'
             ? { ...event, registrationDate: reg.registeredAt }
             : null;
         })
@@ -79,23 +87,33 @@ export default function StudentDashboard() {
     [events]
   );
 
+  // Featured upcoming event: prioritize soonest upcoming event with available seats
+  const featuredEvent = useMemo(() => {
+    const sorted = [...availableEvents].sort((a, b) =>
+      String(a.date || '').localeCompare(String(b.date || ''))
+    );
+    return sorted.find((evt) => getAvailableSeats(evt) > 0) || sorted[0] || null;
+  }, [availableEvents]);
+
   const upcomingRegisteredEvents = useMemo(
     () =>
       activeRegisteredEvents
         .filter(
           (evt) =>
-            evt.status !== 'Cancelled' &&
             evt.status !== 'Completed' &&
+            evt.status !== 'Past' &&
             evt.status !== 'Closed'
         )
-        .sort((a, b) => (a.date || '').localeCompare(b.date || '')),
+        .sort((a, b) => String(a.date || '').localeCompare(String(b.date || ''))),
     [activeRegisteredEvents]
   );
 
   const recentlyAddedEvents = useMemo(
     () =>
       [...availableEvents]
-        .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
+        .sort((a, b) =>
+          String(b.createdAt || '').localeCompare(String(a.createdAt || ''))
+        )
         .slice(0, 4),
     [availableEvents]
   );
@@ -167,9 +185,15 @@ export default function StudentDashboard() {
     setCancelTarget(null);
   }
 
+  const featuredAvailable = featuredEvent ? getAvailableSeats(featuredEvent) : 0;
+  const featuredRegistered = featuredEvent
+    ? registeredEventIds.has(featuredEvent.id)
+    : false;
+  const featuredFull = featuredAvailable === 0 && !featuredRegistered;
+
   return (
     <div className="space-y-8">
-      {/* Gradient Welcome Banner */}
+      {/* Gradient Welcome Banner + Quick Navigation */}
       <section className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-indigo-600 via-indigo-600 to-violet-600 p-6 text-white shadow-lg shadow-indigo-950/10 sm:p-8">
         <div className="pointer-events-none absolute -top-12 -right-12 h-52 w-52 rounded-full bg-white/10 blur-2xl" />
         <div className="pointer-events-none absolute -bottom-16 left-1/3 h-40 w-40 rounded-full bg-violet-400/20 blur-2xl" />
@@ -199,6 +223,15 @@ export default function StudentDashboard() {
                 <Compass className="h-4 w-4" />
                 Browse Events
                 <ArrowRight className="h-4 w-4" />
+              </Button>
+            </Link>
+            <Link to="/student/registrations">
+              <Button
+                variant="outline"
+                className="border-white/25 bg-white/10 text-white hover:border-white/40 hover:bg-white/20 hover:text-white"
+              >
+                <ClipboardCheck className="h-4 w-4" />
+                My Registrations
               </Button>
             </Link>
           </div>
@@ -241,6 +274,121 @@ export default function StudentDashboard() {
           variant="amber"
         />
       </div>
+
+      {/* Featured Upcoming Event Spotlight */}
+      {featuredEvent && (
+        <motion.section
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.25, ease: 'easeOut' }}
+          className="group overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-xs transition-all duration-200 hover:border-indigo-200/80 hover:shadow-md"
+        >
+          <div className="grid grid-cols-1 lg:grid-cols-5">
+            <Link
+              to={`/events/${featuredEvent.id}`}
+              className="relative aspect-video overflow-hidden bg-slate-100 lg:col-span-2 lg:aspect-auto"
+            >
+              <img
+                src={featuredEvent.image}
+                alt={featuredEvent.title}
+                className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
+              />
+              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/60 via-transparent to-transparent" />
+              <span className="absolute top-4 left-4 inline-flex items-center gap-1.5 rounded-full bg-indigo-600/95 px-3 py-1 text-xs font-semibold text-white shadow-sm backdrop-blur-xs">
+                <Sparkles className="h-3.5 w-3.5" />
+                Featured Upcoming Event
+              </span>
+            </Link>
+
+            <div className="flex flex-col justify-between p-6 sm:p-7 lg:col-span-3">
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700 ring-1 ring-indigo-100">
+                    {featuredEvent.category}
+                  </span>
+                  {featuredRegistered ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200">
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      Registered
+                    </span>
+                  ) : (
+                    <span
+                      className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                        featuredFull
+                          ? 'bg-red-50 text-red-700 ring-1 ring-red-200'
+                          : 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
+                      }`}
+                    >
+                      {featuredFull
+                        ? 'Event Full'
+                        : `${featuredAvailable} of ${featuredEvent.capacity} seats left`}
+                    </span>
+                  )}
+                </div>
+
+                <Link
+                  to={`/events/${featuredEvent.id}`}
+                  className="mt-3 block text-xl font-bold tracking-tight text-slate-900 transition-colors hover:text-indigo-700 sm:text-2xl"
+                >
+                  {featuredEvent.title}
+                </Link>
+
+                <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-slate-600">
+                  {featuredEvent.description}
+                </p>
+
+                <div className="mt-4 grid grid-cols-1 gap-2.5 text-xs text-slate-600 sm:grid-cols-2">
+                  <span className="inline-flex items-center gap-2 font-medium">
+                    <Calendar className="h-4 w-4 text-indigo-500" />
+                    {featuredEvent.date}
+                  </span>
+                  <span className="inline-flex items-center gap-2 font-medium">
+                    <Clock className="h-4 w-4 text-indigo-500" />
+                    {featuredEvent.time}
+                  </span>
+                  <span className="inline-flex items-center gap-2">
+                    <MapPin className="h-4 w-4 text-indigo-500" />
+                    {featuredEvent.venue}
+                  </span>
+                  <span className="inline-flex items-center gap-2">
+                    <Building2 className="h-4 w-4 text-indigo-500" />
+                    {featuredEvent.organizer}
+                  </span>
+                </div>
+              </div>
+
+              <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500">
+                  <Users className="h-4 w-4 text-slate-400" />
+                  {featuredEvent.registeredCount} / {featuredEvent.capacity}{' '}
+                  seats filled
+                </span>
+
+                <div className="flex flex-wrap gap-2.5">
+                  <Link to={`/events/${featuredEvent.id}`}>
+                    <Button size="sm" variant="outline">
+                      <Eye className="h-3.5 w-3.5" />
+                      View Details
+                    </Button>
+                  </Link>
+                  <Button
+                    size="sm"
+                    variant={featuredRegistered ? 'dangerOutline' : 'primary'}
+                    disabled={featuredFull}
+                    onClick={() => handleRegisterToggle(featuredEvent)}
+                  >
+                    {featuredRegistered
+                      ? 'Cancel Registration'
+                      : featuredFull
+                        ? 'Event Full'
+                        : 'Register Now'}
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </motion.section>
+      )}
 
       {/* Upcoming Registered Events */}
       <section>

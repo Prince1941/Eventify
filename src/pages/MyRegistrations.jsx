@@ -1,4 +1,14 @@
-import { CalendarCheck2, ClipboardCheck, Compass, Ticket } from 'lucide-react';
+import {
+  CalendarCheck2,
+  ClipboardCheck,
+  Compass,
+  FilterX,
+  History,
+  Search,
+  Sparkles,
+  Ticket,
+  X,
+} from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import EventCard from '../components/EventCard';
@@ -23,6 +33,14 @@ function formatRegistrationDate(isoString) {
   });
 }
 
+function isPastEvent(event) {
+  if (!event) return false;
+  if (event.status === 'Completed' || event.status === 'Past') return true;
+  if (event.status === 'Upcoming') return false;
+  const today = new Date().toISOString().slice(0, 10);
+  return Boolean(event.date && event.date < today);
+}
+
 export default function MyRegistrations() {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -31,6 +49,8 @@ export default function MyRegistrations() {
   const [registrations, setRegistrations] = useState(() =>
     getUserRegistrations(user?.email)
   );
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [searchQuery, setSearchQuery] = useState('');
   const [cancelTarget, setCancelTarget] = useState(null);
 
   const eventsById = useMemo(
@@ -39,7 +59,7 @@ export default function MyRegistrations() {
   );
 
   // Filter out deleted or cancelled events so only active valid passes display
-  const registeredEvents = useMemo(
+  const activeRegistrations = useMemo(
     () =>
       registrations
         .map((reg) => {
@@ -50,6 +70,7 @@ export default function MyRegistrations() {
             registrationId: reg.id,
             registeredAt: reg.registeredAt,
             registrationStatus: reg.status || 'Confirmed',
+            isPast: isPastEvent(event),
           };
         })
         .filter(Boolean)
@@ -60,17 +81,30 @@ export default function MyRegistrations() {
   );
 
   const upcomingCount = useMemo(
-    () =>
-      registeredEvents.filter(
-        (evt) => evt.status !== 'Completed' && evt.status !== 'Closed'
-      ).length,
-    [registeredEvents]
+    () => activeRegistrations.filter((evt) => !evt.isPast).length,
+    [activeRegistrations]
+  );
+
+  const pastCount = useMemo(
+    () => activeRegistrations.filter((evt) => evt.isPast).length,
+    [activeRegistrations]
   );
 
   const uniqueCategories = useMemo(
-    () => new Set(registeredEvents.map((evt) => evt.category)).size,
-    [registeredEvents]
+    () => new Set(activeRegistrations.map((evt) => evt.category)).size,
+    [activeRegistrations]
   );
+
+  const filteredRegistrations = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+
+    return activeRegistrations.filter((event) => {
+      if (statusFilter === 'upcoming' && event.isPast) return false;
+      if (statusFilter === 'past' && !event.isPast) return false;
+      if (!q) return true;
+      return event.title.toLowerCase().includes(q);
+    });
+  }, [activeRegistrations, statusFilter, searchQuery]);
 
   function handleConfirmCancel() {
     if (!cancelTarget) return;
@@ -89,16 +123,31 @@ export default function MyRegistrations() {
     setCancelTarget(null);
   }
 
+  function clearFilters() {
+    setStatusFilter('all');
+    setSearchQuery('');
+  }
+
+  const filterTabs = [
+    { id: 'all', label: 'All Registrations', count: activeRegistrations.length },
+    { id: 'upcoming', label: 'Upcoming', count: upcomingCount },
+    { id: 'past', label: 'Past', count: pastCount },
+  ];
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-100">
+            <Sparkles className="h-3 w-3" />
+            Student Passes
+          </span>
+          <h1 className="mt-1.5 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
             My Registrations
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Manage your confirmed campus event passes ({registeredEvents.length}{' '}
-            active).
+            Track and manage your active campus event registrations (
+            {activeRegistrations.length} confirmed).
           </p>
         </div>
 
@@ -110,11 +159,12 @@ export default function MyRegistrations() {
         </Link>
       </div>
 
+      {/* Dynamic Registration Summary Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatsCard
           index={0}
           title="Confirmed Passes"
-          value={registeredEvents.length}
+          value={activeRegistrations.length}
           subtitle={`For ${user?.name}`}
           icon={ClipboardCheck}
           variant="emerald"
@@ -124,7 +174,7 @@ export default function MyRegistrations() {
           index={1}
           title="Upcoming Events"
           value={upcomingCount}
-          subtitle="Scheduled ahead"
+          subtitle={`${pastCount} past registration(s)`}
           icon={CalendarCheck2}
           variant="indigo"
         />
@@ -138,30 +188,109 @@ export default function MyRegistrations() {
         />
       </div>
 
-      {registeredEvents.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center">
-          <ClipboardCheck className="mx-auto mb-3 h-10 w-10 text-slate-300" />
+      {/* Upcoming / Past Filter Tabs & Search Bar */}
+      {activeRegistrations.length > 0 && (
+        <div className="flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-wrap gap-2">
+            {filterTabs.map((tab) => {
+              const isSelected = statusFilter === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setStatusFilter(tab.id)}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all duration-150 ${
+                    isSelected
+                      ? 'bg-indigo-600 text-white shadow-xs'
+                      : 'border border-slate-200 bg-slate-50/70 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                  }`}
+                >
+                  {tab.id === 'past' && <History className="h-3.5 w-3.5" />}
+                  <span>{tab.label}</span>
+                  <span
+                    className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
+                      isSelected
+                        ? 'bg-white/20 text-white'
+                        : 'bg-slate-200/80 text-slate-600'
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="relative w-full sm:max-w-xs">
+            <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search by event name..."
+              aria-label="Search registered events by name"
+              className="w-full rounded-xl border border-slate-300 bg-slate-50/50 py-2 pr-9 pl-10 text-sm text-slate-900 placeholder:text-slate-400 transition-all focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-3 focus:ring-indigo-100"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Clear search"
+                className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Registrations List or Empty States */}
+      {activeRegistrations.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center shadow-xs">
+          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-500">
+            <ClipboardCheck className="h-6 w-6" />
+          </div>
           <h2 className="text-base font-semibold text-slate-800">
             No active registrations yet
           </h2>
-          <p className="mt-1 text-sm text-slate-500">
-            Browse upcoming college events and reserve your seat to see your
-            passes listed here.
+          <p className="mx-auto mt-1 max-w-sm text-sm text-slate-500">
+            Explore upcoming hackathons, cultural showcases, and workshops to
+            reserve your first pass.
           </p>
           <Link to="/events" className="mt-5 inline-block">
-            <Button variant="primary">Browse Events</Button>
+            <Button variant="primary">
+              <Compass className="h-4 w-4" />
+              Browse Events
+            </Button>
           </Link>
+        </div>
+      ) : filteredRegistrations.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center shadow-xs">
+          <History className="mx-auto mb-3 h-10 w-10 text-slate-300" />
+          <h2 className="text-base font-semibold text-slate-800">
+            No {statusFilter === 'all' ? '' : statusFilter} registrations match
+          </h2>
+          <p className="mt-1 text-sm text-slate-500">
+            Try clearing your search or switching registration filters.
+          </p>
+          <Button variant="outline" onClick={clearFilters} className="mt-5">
+            <FilterX className="h-4 w-4" />
+            Show All Registrations
+          </Button>
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
-          {registeredEvents.map((event, idx) => (
+          {filteredRegistrations.map((event, idx) => (
             <EventCard
               key={event.id}
               index={idx}
               event={event}
               isRegistered
               registrationInfo={{
-                status: event.registrationStatus,
+                status: event.isPast
+                  ? `${event.registrationStatus} • Past`
+                  : event.registrationStatus,
                 registeredAt: formatRegistrationDate(event.registeredAt),
               }}
               onRegisterToggle={(evt) => setCancelTarget(evt)}
@@ -175,7 +304,11 @@ export default function MyRegistrations() {
         onClose={() => setCancelTarget(null)}
         onConfirm={handleConfirmCancel}
         title="Cancel Registration?"
-        message={`Are you sure you want to cancel your registration for "${cancelTarget?.title}"? Your seat will be released immediately.`}
+        message={
+          cancelTarget
+            ? `Are you sure you want to cancel your registration for "${cancelTarget.title}" (${cancelTarget.date} at ${cancelTarget.venue})? Your seat will be released immediately.`
+            : ''
+        }
         confirmLabel="Yes, Cancel Registration"
         cancelLabel="Keep Registration"
       />

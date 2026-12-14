@@ -19,6 +19,7 @@ const CATEGORY_STYLES = {
   Workshop: 'bg-blue-600/90 text-white',
   Sports: 'bg-emerald-600/90 text-white',
   Seminar: 'bg-slate-800/90 text-white',
+  Other: 'bg-teal-600/90 text-white',
 };
 
 export default function EventCard({
@@ -32,7 +33,7 @@ export default function EventCard({
   index = 0,
 }) {
   const categoryBadge =
-    CATEGORY_STYLES[event.category] || 'bg-indigo-600/90 text-white';
+    CATEGORY_STYLES[event.category] || CATEGORY_STYLES.Other;
 
   const capacity = Math.max(1, Number(event.capacity) || 1);
   const registered = Number(event.registeredCount) || 0;
@@ -42,8 +43,29 @@ export default function EventCard({
     event.status === 'Closed' ||
     event.status === 'Cancelled' ||
     event.status === 'Completed';
-  const isFull = availableSeats === 0 && !isRegistered;
+  const isFull = availableSeats === 0;
   const registrationDisabled = (isFull || isClosed) && !isRegistered;
+
+  let availabilityLabel = 'Open';
+  let availabilityBadgeClass =
+    'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200';
+
+  if (isRegistered) {
+    availabilityLabel = registrationInfo?.status || 'Registered';
+    availabilityBadgeClass =
+      'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200';
+  } else if (isClosed) {
+    availabilityLabel = event.status;
+    availabilityBadgeClass =
+      'bg-slate-100 text-slate-700 ring-1 ring-slate-200';
+  } else if (isFull) {
+    availabilityLabel = 'Full';
+    availabilityBadgeClass = 'bg-red-50 text-red-700 ring-1 ring-red-200';
+  } else if (availableSeats <= 15) {
+    availabilityLabel = 'Filling Fast';
+    availabilityBadgeClass =
+      'bg-amber-50 text-amber-700 ring-1 ring-amber-200';
+  }
 
   return (
     <motion.article
@@ -64,7 +86,7 @@ export default function EventCard({
           className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
         />
 
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/60 via-slate-950/15 to-transparent" />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/65 via-slate-950/15 to-transparent" />
 
         <div className="absolute top-3 right-3 left-3 flex items-center justify-between gap-2">
           <span
@@ -73,12 +95,16 @@ export default function EventCard({
             {event.category}
           </span>
 
-          {isRegistered && (
+          {isRegistered ? (
             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/95 px-2.5 py-1 text-[11px] font-semibold text-white shadow-xs backdrop-blur-sm">
               <CheckCircle2 className="h-3 w-3" />
               {registrationInfo?.status || 'Registered'}
             </span>
-          )}
+          ) : isFull ? (
+            <span className="rounded-full bg-red-600/95 px-2.5 py-1 text-[11px] font-semibold text-white shadow-xs backdrop-blur-sm">
+              Event Full
+            </span>
+          ) : null}
         </div>
 
         <div className="absolute right-3 bottom-2.5 left-3 flex items-center justify-between text-[11px] font-medium text-white/95">
@@ -87,7 +113,7 @@ export default function EventCard({
             className={`shrink-0 rounded-md px-2 py-0.5 backdrop-blur-sm ${
               isClosed
                 ? 'bg-slate-700/85 text-white'
-                : availableSeats === 0
+                : isFull
                   ? 'bg-red-500/85 text-white'
                   : availableSeats <= 15
                     ? 'bg-amber-500/85 text-white'
@@ -96,8 +122,8 @@ export default function EventCard({
           >
             {isClosed
               ? event.status
-              : availableSeats === 0
-                ? 'Full'
+              : isFull
+                ? '0 seats left'
                 : `${availableSeats} seats left`}
           </span>
         </div>
@@ -106,6 +132,17 @@ export default function EventCard({
       {/* Card Body */}
       <div className="flex flex-1 flex-col justify-between p-5">
         <div>
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${availabilityBadgeClass}`}
+            >
+              {availabilityLabel}
+            </span>
+            <span className="text-[11px] font-medium text-slate-500">
+              Capacity: {capacity}
+            </span>
+          </div>
+
           <Link
             to={`/events/${event.id}`}
             className="line-clamp-2 block text-base font-semibold leading-snug text-slate-900 transition-colors group-hover:text-indigo-700 hover:underline"
@@ -147,21 +184,23 @@ export default function EventCard({
             </div>
           )}
 
-          {/* Seat Occupancy Bar */}
-          <div className="mt-4">
+          {/* Availability & Capacity Bar */}
+          <div className="mt-4 rounded-xl bg-slate-50/90 p-3">
             <div className="mb-1.5 flex items-center justify-between text-[11px]">
-              <span className="inline-flex items-center gap-1 font-medium text-slate-500">
-                <Users className="h-3 w-3 text-slate-400" />
-                {registered} / {capacity} seats filled
+              <span className="inline-flex items-center gap-1 font-medium text-slate-600">
+                <Users className="h-3.5 w-3.5 text-indigo-500" />
+                {availableSeats} of {capacity} seats available
               </span>
               <span className="font-semibold text-slate-700">{fillPercent}%</span>
             </div>
-            <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200/80">
               <div
                 className={`h-full rounded-full transition-all duration-300 ${
-                  fillPercent >= 90
-                    ? 'bg-amber-500'
-                    : 'bg-gradient-to-r from-indigo-600 to-violet-600'
+                  isFull
+                    ? 'bg-red-500'
+                    : fillPercent >= 85
+                      ? 'bg-amber-500'
+                      : 'bg-gradient-to-r from-indigo-600 to-violet-600'
                 }`}
                 style={{ width: `${fillPercent}%` }}
               />
