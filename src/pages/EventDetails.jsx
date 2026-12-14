@@ -17,6 +17,7 @@ import {
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import EventMediaBanner, { CATEGORY_STYLES } from '../components/EventMediaBanner';
+import Toast from '../components/Toast';
 import { useAuth } from '../context/AuthContext';
 import {
   cancelStudentRegistration,
@@ -49,6 +50,7 @@ export default function EventDetails() {
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [feedback, setFeedback] = useState(null);
+  const [toast, setToast] = useState(null);
 
   useEffect(() => {
     setEvent(getEventById(eventId));
@@ -58,6 +60,7 @@ export default function EventDetails() {
         : null
     );
     setFeedback(null);
+    setToast(null);
   }, [eventId, user]);
 
   function syncState() {
@@ -78,15 +81,17 @@ export default function EventDetails() {
     syncState();
 
     if (result.success) {
-      setFeedback({
+      const msg = `You are confirmed for "${event.title}"! Your pass is saved in My Registrations.`;
+      setFeedback({ type: 'success', message: msg });
+      setToast({
         type: 'success',
-        message: `You are confirmed for "${event.title}"! Your pass is saved in My Registrations.`,
+        title: 'Registration Confirmed',
+        message: `Your seat for "${event.title}" is reserved.`,
       });
     } else {
-      setFeedback({
-        type: 'error',
-        message: result.message || 'Unable to complete registration.',
-      });
+      const msg = result.message || 'Unable to complete registration.';
+      setFeedback({ type: 'error', message: msg });
+      setToast({ type: 'error', title: 'Registration Failed', message: msg });
     }
 
     setIsSubmitting(false);
@@ -101,15 +106,18 @@ export default function EventDetails() {
     syncState();
 
     if (result.success) {
-      setFeedback({
+      const msg =
+        'Your registration has been cancelled and your seat was released.';
+      setFeedback({ type: 'info', message: msg });
+      setToast({
         type: 'info',
-        message: 'Your registration has been cancelled and your seat was released.',
+        title: 'Registration Cancelled',
+        message: 'Your seat has been released.',
       });
     } else {
-      setFeedback({
-        type: 'error',
-        message: result.message || 'Unable to cancel registration.',
-      });
+      const msg = result.message || 'Unable to cancel registration.';
+      setFeedback({ type: 'error', message: msg });
+      setToast({ type: 'error', title: 'Cancellation Failed', message: msg });
     }
 
     setIsSubmitting(false);
@@ -173,7 +181,7 @@ export default function EventDetails() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="animate-page-enter space-y-6">
       {/* Top Breadcrumb / Back Action */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <button
@@ -194,36 +202,36 @@ export default function EventDetails() {
       </div>
 
       {/* Hero Banner */}
-      <section className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xs">
+      <section className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-sm">
         <div className="relative">
           <EventMediaBanner
             image={event.image}
             title={event.title}
             category={event.category}
-            className="h-64 w-full sm:h-80"
-            iconSize="h-14 w-14"
+            className="h-72 w-full sm:h-96"
+            iconSize="h-16 w-16"
           />
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-900/70 via-slate-900/20 to-transparent" />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/80 via-slate-900/25 to-transparent" />
 
           <div className="absolute right-0 bottom-0 left-0 p-6 text-white sm:p-8">
             <div className="mb-3 flex flex-wrap items-center gap-2">
               <span
-                className={`rounded-full px-3 py-1 text-xs font-semibold shadow-xs ${style.badge}`}
+                className={`rounded-full px-3 py-1 text-xs font-semibold shadow-sm backdrop-blur-xs ${style.badge}`}
               >
                 {event.category}
               </span>
               <span
-                className={`rounded-full px-3 py-1 text-xs font-semibold shadow-xs ${registrationStatusClass}`}
+                className={`rounded-full px-3 py-1 text-xs font-semibold shadow-sm backdrop-blur-xs ${registrationStatusClass}`}
               >
                 {registrationStatusLabel}
               </span>
             </div>
 
-            <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
+            <h1 className="text-2xl font-bold tracking-tight text-white sm:text-4xl">
               {event.title}
             </h1>
-            <p className="mt-1.5 text-sm text-white/85">
-              Organized by <span className="font-semibold">{event.organizer}</span>
+            <p className="mt-2 text-sm text-white/85">
+              Organized by <span className="font-semibold text-white">{event.organizer}</span>
             </p>
           </div>
         </div>
@@ -315,23 +323,31 @@ export default function EventDetails() {
 
             {/* Capacity & Seat Metrics */}
             <div className="grid grid-cols-2 gap-3">
-              <div className="rounded-xl border border-slate-200/80 bg-slate-50 p-3.5">
-                <p className="flex items-center gap-1.5 text-xs text-slate-500">
-                  <Users className="h-3.5 w-3.5 text-slate-400" />
+              <div className="rounded-xl border border-slate-200/80 bg-slate-50/80 p-3.5">
+                <p className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
+                  <Users className="h-3.5 w-3.5 text-indigo-500" />
                   Total Capacity
                 </p>
-                <p className="mt-1 text-xl font-bold text-slate-900">
+                <p className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
                   {event.capacity}
                 </p>
               </div>
 
-              <div className="rounded-xl border border-slate-200/80 bg-slate-50 p-3.5">
-                <p className="flex items-center gap-1.5 text-xs text-slate-500">
-                  <Ticket className="h-3.5 w-3.5 text-slate-400" />
+              <div className="rounded-xl border border-slate-200/80 bg-slate-50/80 p-3.5">
+                <p className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
+                  <span
+                    className={`h-2 w-2 rounded-full ${
+                      availableSeats === 0
+                        ? 'bg-red-500'
+                        : availableSeats <= 10
+                          ? 'bg-amber-500'
+                          : 'bg-emerald-500'
+                    }`}
+                  />
                   Available Seats
                 </p>
                 <p
-                  className={`mt-1 text-xl font-bold ${
+                  className={`mt-1 text-2xl font-bold tracking-tight ${
                     availableSeats === 0
                       ? 'text-red-600'
                       : availableSeats <= 10
@@ -354,7 +370,9 @@ export default function EventDetails() {
               <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
                 <div
                   className={`h-full rounded-full transition-all duration-300 ${
-                    fillPercent >= 90 ? 'bg-amber-500' : 'bg-indigo-600'
+                    fillPercent >= 90
+                      ? 'bg-amber-500'
+                      : 'bg-gradient-to-r from-indigo-600 to-violet-600'
                   }`}
                   style={{ width: `${fillPercent}%` }}
                 />
@@ -474,7 +492,7 @@ export default function EventDetails() {
                     type="button"
                     disabled={isSubmitting}
                     onClick={handleRegister}
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white shadow-xs transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-3 text-sm font-semibold text-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:from-indigo-700 hover:to-violet-700 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     <Ticket className="h-4 w-4" />
                     {isSubmitting ? 'Registering...' : 'Register for Event'}
@@ -485,6 +503,8 @@ export default function EventDetails() {
           </div>
         </aside>
       </div>
+
+      <Toast toast={toast} onDismiss={() => setToast(null)} />
     </div>
   );
 }

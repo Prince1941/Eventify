@@ -1,6 +1,7 @@
 import { AlertTriangle, Trash2, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { getEventRegistrationSummary } from '../services/eventService';
+import EventMediaBanner from './EventMediaBanner';
 
 export default function DeleteEventModal({ event, onClose, onConfirm }) {
   if (!event) return null;
@@ -15,7 +16,7 @@ export default function DeleteEventModal({ event, onClose, onConfirm }) {
       aria-modal="true"
       aria-labelledby="delete-event-modal-title"
     >
-      <div className="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
+      <div className="animate-modal-enter w-full max-w-md overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-2xl">
         <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-6 py-4">
           <div className="flex items-center gap-3">
             <div
@@ -53,11 +54,22 @@ export default function DeleteEventModal({ event, onClose, onConfirm }) {
         </div>
 
         <div className="space-y-4 p-6">
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
-            <p className="text-sm font-semibold text-slate-900">{event.title}</p>
-            <p className="mt-1 text-xs text-slate-500">
-              {event.date} • {event.venue}
-            </p>
+          <div className="flex items-center gap-3.5 rounded-xl border border-slate-200/90 bg-slate-50/80 p-3">
+            <EventMediaBanner
+              image={event.image}
+              title={event.title}
+              category={event.category}
+              className="h-12 w-16 shrink-0 rounded-lg"
+              iconSize="h-5 w-5"
+            />
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold text-slate-900">
+                {event.title}
+              </p>
+              <p className="mt-0.5 truncate text-xs text-slate-500">
+                {event.date} • {event.venue}
+              </p>
+            </div>
           </div>
 
           {hasRegistrations ? (

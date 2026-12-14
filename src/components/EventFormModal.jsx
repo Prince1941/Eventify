@@ -1,6 +1,7 @@
-import { Image as ImageIcon, PlusCircle, Save, X } from 'lucide-react';
+import { Image as ImageIcon, PlusCircle, Save, Sparkles, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { EVENT_CATEGORIES } from '../services/eventService';
+import EventMediaBanner from './EventMediaBanner';
 
 const EMPTY_FORM = {
   title: '',
@@ -140,26 +141,31 @@ export default function EventFormModal({
       aria-modal="true"
       aria-labelledby="event-form-modal-title"
     >
-      <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
-        <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
-          <div>
-            <h2
-              id="event-form-modal-title"
-              className="text-lg font-bold text-slate-900"
-            >
-              {isEdit ? 'Edit Event' : 'Create New Event'}
-            </h2>
-            <p className="text-xs text-slate-500">
-              {isEdit
-                ? 'Update event details and save changes to the campus portal.'
-                : 'Fill in the event details below to publish a new campus event.'}
-            </p>
+      <div className="animate-modal-enter flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-2xl">
+        <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/50 px-6 py-4">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-xs">
+              <Sparkles className="h-5 w-5" />
+            </div>
+            <div>
+              <h2
+                id="event-form-modal-title"
+                className="text-lg font-bold tracking-tight text-slate-900"
+              >
+                {isEdit ? 'Edit Event' : 'Create New Event'}
+              </h2>
+              <p className="text-xs text-slate-500">
+                {isEdit
+                  ? 'Update event details and save changes to the campus portal.'
+                  : 'Fill in the event details below to publish a new campus event.'}
+              </p>
+            </div>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
+            className="rounded-xl p-2 text-slate-400 transition-colors hover:bg-slate-200/60 hover:text-slate-700"
           >
             <X className="h-5 w-5" />
           </button>
@@ -394,12 +400,23 @@ export default function EventFormModal({
                   value={form.image}
                   onChange={handleChange}
                   placeholder="https://images.unsplash.com/..."
-                  className={`w-full rounded-xl border py-2.5 pr-3.5 pl-10 text-sm outline-none transition focus:ring-2 ${
+                  className={`w-full rounded-xl border py-2.5 pr-16 pl-10 text-sm outline-none transition focus:ring-2 ${
                     errors.image
                       ? 'border-red-300 focus:border-red-500 focus:ring-red-100'
                       : 'border-slate-300 focus:border-indigo-500 focus:ring-indigo-100'
                   }`}
                 />
+                {form.image && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setForm((prev) => ({ ...prev, image: '' }))
+                    }
+                    className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-lg px-2 py-1 text-[11px] font-semibold text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                  >
+                    Clear
+                  </button>
+                )}
               </div>
               {errors.image ? (
                 <p className="mt-1 text-xs text-red-600">{errors.image}</p>
@@ -408,6 +425,21 @@ export default function EventFormModal({
                   Optional. Leave blank to use a category-themed banner.
                 </p>
               )}
+
+              {/* Live Cover Image Preview */}
+              <div className="mt-3 overflow-hidden rounded-xl border border-slate-200/90 bg-slate-50">
+                <div className="flex items-center justify-between border-b border-slate-200/70 px-3 py-1.5 text-[11px] font-medium text-slate-500">
+                  <span>Cover Preview</span>
+                  <span>{form.image.trim() ? 'Custom Image' : `${form.category} Theme`}</span>
+                </div>
+                <EventMediaBanner
+                  image={form.image}
+                  title={form.title || 'Event preview'}
+                  category={form.category}
+                  className="h-32 w-full"
+                  iconSize="h-8 w-8"
+                />
+              </div>
             </div>
           </div>
 
@@ -421,7 +453,7 @@ export default function EventFormModal({
             </button>
             <button
               type="submit"
-              className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-indigo-700"
+              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-5 py-2 text-sm font-semibold text-white shadow-sm transition-all hover:from-indigo-700 hover:to-violet-700"
             >
               {isEdit ? (
                 <>

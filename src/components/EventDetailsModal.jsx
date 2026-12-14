@@ -39,7 +39,7 @@ export default function EventDetailsModal({
       aria-modal="true"
       aria-labelledby="event-details-modal-title"
     >
-      <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
+      <div className="animate-modal-enter flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-2xl">
         <div className="relative">
           <EventMediaBanner
             image={event.image}
