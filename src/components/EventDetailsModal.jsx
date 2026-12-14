@@ -3,9 +3,12 @@ import {
   Calendar,
   CheckCircle2,
   Clock,
+  ExternalLink,
   MapPin,
+  Pencil,
   Users,
 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import Button from './ui/Button';
 import Modal from './ui/Modal';
 
@@ -15,9 +18,11 @@ export default function EventDetailsModal({
   onClose,
   isRegistered = false,
   onRegisterToggle,
+  onEdit,
 }) {
   if (!event) return null;
 
+  const modalOpen = isOpen !== undefined ? isOpen : Boolean(event);
   const capacity = Math.max(1, Number(event.capacity) || 1);
   const registered = Number(event.registeredCount) || 0;
   const availableSeats = Math.max(0, capacity - registered);
@@ -26,7 +31,7 @@ export default function EventDetailsModal({
 
   return (
     <Modal
-      isOpen={isOpen}
+      isOpen={modalOpen}
       onClose={onClose}
       title={event.title}
       subtitle={`${event.category} • Organized by ${event.organizer}`}
@@ -105,26 +110,51 @@ export default function EventDetailsModal({
           </div>
         </div>
 
-        <div className="flex flex-col-reverse justify-end gap-2.5 border-t border-slate-100 pt-4 sm:flex-row">
-          <Button variant="outline" onClick={onClose}>
-            Close
-          </Button>
-          {onRegisterToggle && (
-            <Button
-              variant={isRegistered ? 'dangerOutline' : 'primary'}
-              disabled={isFull}
-              onClick={() => {
-                onRegisterToggle(event.id);
-                onClose();
-              }}
-            >
-              {isRegistered
-                ? 'Cancel Registration'
-                : isFull
-                  ? 'Event Full'
-                  : 'Confirm Registration'}
+        <div className="flex flex-col-reverse justify-between gap-2.5 border-t border-slate-100 pt-4 sm:flex-row sm:items-center">
+          <Link
+            to={`/events/${event.id}`}
+            onClick={onClose}
+            className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-indigo-600 hover:text-indigo-700 hover:underline"
+          >
+            Open full event page
+            <ExternalLink className="h-3.5 w-3.5" />
+          </Link>
+
+          <div className="flex flex-col-reverse gap-2.5 sm:flex-row">
+            <Button variant="outline" onClick={onClose}>
+              Close
             </Button>
-          )}
+
+            {onEdit && (
+              <Button
+                variant="primary"
+                onClick={() => {
+                  onClose();
+                  onEdit(event);
+                }}
+              >
+                <Pencil className="h-4 w-4" />
+                Edit Event
+              </Button>
+            )}
+
+            {onRegisterToggle && (
+              <Button
+                variant={isRegistered ? 'dangerOutline' : 'primary'}
+                disabled={isFull}
+                onClick={() => {
+                  onRegisterToggle(event.id);
+                  onClose();
+                }}
+              >
+                {isRegistered
+                  ? 'Cancel Registration'
+                  : isFull
+                    ? 'Event Full'
+                    : 'Confirm Registration'}
+              </Button>
+            )}
+          </div>
         </div>
       </div>
     </Modal>

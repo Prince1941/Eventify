@@ -4,9 +4,10 @@ import ProtectedRoute from './components/ProtectedRoute';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
 import AdminDashboard from './pages/AdminDashboard';
+import EventDetails from './pages/EventDetails';
 import EventsPage from './pages/EventsPage';
 import LoginPage from './pages/LoginPage';
-import ManageEventsPage from './pages/ManageEventsPage';
+import ManageEvents from './pages/ManageEvents';
 import ManageRegistrationsPage from './pages/ManageRegistrationsPage';
 import MyRegistrationsPage from './pages/MyRegistrationsPage';
 import NotFoundPage from './pages/NotFoundPage';
@@ -39,6 +40,7 @@ export default function App() {
             <Route element={<ProtectedRoute allowedRoles={['student', 'admin']} />}>
               <Route element={<Layout />}>
                 <Route path="/events" element={<EventsPage />} />
+                <Route path="/events/:eventId" element={<EventDetails />} />
 
                 {/* Student-only protected routes */}
                 <Route element={<ProtectedRoute allowedRoles={['student']} />}>
@@ -52,7 +54,7 @@ export default function App() {
                 {/* Admin-only protected routes */}
                 <Route element={<ProtectedRoute allowedRoles={['admin']} />}>
                   <Route path="/admin" element={<AdminDashboard />} />
-                  <Route path="/admin/events" element={<ManageEventsPage />} />
+                  <Route path="/admin/events" element={<ManageEvents />} />
                   <Route
                     path="/admin/registrations"
                     element={<ManageRegistrationsPage />}

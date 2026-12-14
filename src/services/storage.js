@@ -154,13 +154,34 @@ export function getRegistrations() {
 }
 
 export function getUserRegistrations(userEmail) {
-  return getRegistrations().filter((reg) => reg.userEmail === userEmail);
+  if (!userEmail) return [];
+  const normalized = userEmail.trim().toLowerCase();
+  return getRegistrations().filter(
+    (reg) =>
+      reg.status !== 'Cancelled' &&
+      (reg.studentEmail || reg.userEmail || '').toLowerCase() === normalized
+  );
 }
 
-export function registerForEvent(eventId, userEmail) {
+export function registerForEvent(eventId, studentOrEmail) {
+  const isObject =
+    studentOrEmail !== null && typeof studentOrEmail === 'object';
+  const studentEmail = (
+    isObject ? studentOrEmail.email : studentOrEmail || ''
+  ).trim();
+  const normalizedEmail = studentEmail.toLowerCase();
+
+  if (!normalizedEmail) {
+    return { success: false, message: 'Student email is required.' };
+  }
+
   const registrations = getRegistrations();
   const alreadyRegistered = registrations.some(
-    (reg) => reg.eventId === eventId && reg.userEmail === userEmail
+    (reg) =>
+      reg.eventId === eventId &&
+      reg.status !== 'Cancelled' &&
+      (reg.studentEmail || reg.userEmail || '').toLowerCase() ===
+        normalizedEmail
   );
 
   if (alreadyRegistered) {
@@ -176,14 +197,28 @@ export function registerForEvent(eventId, userEmail) {
     return { success: false, message: 'Event not found.' };
   }
 
-  if (targetEvent.registeredCount >= targetEvent.capacity) {
+  if (
+    targetEvent.status === 'Closed' ||
+    targetEvent.status === 'Cancelled' ||
+    targetEvent.status === 'Completed'
+  ) {
+    return {
+      success: false,
+      message: 'Registration is currently closed for this event.',
+    };
+  }
+
+  if ((Number(targetEvent.registeredCount) || 0) >= (Number(targetEvent.capacity) || 0)) {
     return { success: false, message: 'This event has reached full capacity.' };
   }
 
   const newRegistration = {
-    id: `reg-${Date.now()}`,
+    id: `reg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     eventId,
-    userEmail,
+    studentId: isObject ? studentOrEmail.id || null : null,
+    studentName: isObject ? studentOrEmail.name || studentEmail : studentEmail,
+    studentEmail,
+    userEmail: studentEmail,
     registeredAt: new Date().toISOString(),
   };
 
@@ -191,7 +226,7 @@ export function registerForEvent(eventId, userEmail) {
 
   const updatedEvents = events.map((event) =>
     event.id === eventId
-      ? { ...event, registeredCount: event.registeredCount + 1 }
+      ? { ...event, registeredCount: (Number(event.registeredCount) || 0) + 1 }
       : event
   );
   saveEvents(updatedEvents);
@@ -201,9 +236,14 @@ export function registerForEvent(eventId, userEmail) {
 }
 
 export function cancelRegistration(eventId, userEmail) {
+  const normalizedEmail = (userEmail || '').trim().toLowerCase();
   const registrations = getRegistrations();
   const exists = registrations.some(
-    (reg) => reg.eventId === eventId && reg.userEmail === userEmail
+    (reg) =>
+      reg.eventId === eventId &&
+      reg.status !== 'Cancelled' &&
+      (reg.studentEmail || reg.userEmail || '').toLowerCase() ===
+        normalizedEmail
   );
 
   if (!exists) {
@@ -211,7 +251,12 @@ export function cancelRegistration(eventId, userEmail) {
   }
 
   const remaining = registrations.filter(
-    (reg) => !(reg.eventId === eventId && reg.userEmail === userEmail)
+    (reg) =>
+      !(
+        reg.eventId === eventId &&
+        (reg.studentEmail || reg.userEmail || '').toLowerCase() ===
+          normalizedEmail
+      )
   );
   safeWrite(STORAGE_KEYS.REGISTRATIONS, remaining);
 
@@ -219,7 +264,10 @@ export function cancelRegistration(eventId, userEmail) {
   const targetEvent = events.find((event) => event.id === eventId);
   const updatedEvents = events.map((event) =>
     event.id === eventId
-      ? { ...event, registeredCount: Math.max(0, event.registeredCount - 1) }
+      ? {
+          ...event,
+          registeredCount: Math.max(0, (Number(event.registeredCount) || 0) - 1),
+        }
       : event
   );
   saveEvents(updatedEvents);

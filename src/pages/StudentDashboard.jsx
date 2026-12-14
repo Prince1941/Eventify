@@ -73,7 +73,7 @@ export default function StudentDashboard() {
     const isRegistered = registeredEventIds.has(eventId);
     const result = isRegistered
       ? cancelRegistration(eventId, user.email)
-      : registerForEvent(eventId, user.email);
+      : registerForEvent(eventId, user);
 
     if (result.success) {
       if (isRegistered) {

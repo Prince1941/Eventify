@@ -9,6 +9,7 @@ import {
   Trash2,
   Users,
 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import Button from './ui/Button';
 
 const CATEGORY_STYLES = {
@@ -45,7 +46,10 @@ export default function EventCard({
       className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs transition-all duration-200 hover:-translate-y-1 hover:border-indigo-200/80 hover:shadow-lg hover:shadow-indigo-950/5"
     >
       {/* 16:9 High-Quality Cover Image with Hover Zoom */}
-      <div className="relative aspect-video w-full overflow-hidden bg-slate-100">
+      <Link
+        to={`/events/${event.id}`}
+        className="relative block aspect-video w-full overflow-hidden bg-slate-100"
+      >
         <img
           src={event.image}
           alt={event.title}
@@ -81,19 +85,20 @@ export default function EventCard({
                   : 'bg-slate-900/60 text-white'
             }`}
           >
-            {availableSeats === 0
-              ? 'Full'
-              : `${availableSeats} seats left`}
+            {availableSeats === 0 ? 'Full' : `${availableSeats} seats left`}
           </span>
         </div>
-      </div>
+      </Link>
 
       {/* Card Body */}
       <div className="flex flex-1 flex-col justify-between p-5">
         <div>
-          <h3 className="line-clamp-2 text-base font-semibold leading-snug text-slate-900 transition-colors group-hover:text-indigo-700">
+          <Link
+            to={`/events/${event.id}`}
+            className="line-clamp-2 block text-base font-semibold leading-snug text-slate-900 transition-colors group-hover:text-indigo-700 hover:underline"
+          >
             {event.title}
-          </h3>
+          </Link>
 
           <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-slate-500">
             {event.description}
@@ -153,7 +158,7 @@ export default function EventCard({
             </Button>
           )}
 
-          {onViewDetails && (
+          {onViewDetails ? (
             <Button
               size="sm"
               variant={onRegisterToggle ? 'outline' : 'secondary'}
@@ -163,6 +168,20 @@ export default function EventCard({
               <Eye className="h-3.5 w-3.5" />
               Details
             </Button>
+          ) : (
+            <Link
+              to={`/events/${event.id}`}
+              className={!onRegisterToggle && !onEdit && !onDelete ? 'flex-1' : ''}
+            >
+              <Button
+                size="sm"
+                variant={onRegisterToggle ? 'outline' : 'secondary'}
+                className="w-full"
+              >
+                <Eye className="h-3.5 w-3.5" />
+                Details
+              </Button>
+            </Link>
           )}
 
           {onEdit && (
