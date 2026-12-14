@@ -1,5 +1,6 @@
 import { motion } from 'framer-motion';
 import {
+  Building2,
   Calendar,
   CheckCircle2,
   Clock,
@@ -27,6 +28,7 @@ export default function EventCard({
   onViewDetails,
   onEdit,
   onDelete,
+  registrationInfo = null,
   index = 0,
 }) {
   const categoryBadge =
@@ -36,7 +38,12 @@ export default function EventCard({
   const registered = Number(event.registeredCount) || 0;
   const availableSeats = Math.max(0, capacity - registered);
   const fillPercent = Math.min(100, Math.round((registered / capacity) * 100));
+  const isClosed =
+    event.status === 'Closed' ||
+    event.status === 'Cancelled' ||
+    event.status === 'Completed';
   const isFull = availableSeats === 0 && !isRegistered;
+  const registrationDisabled = (isFull || isClosed) && !isRegistered;
 
   return (
     <motion.article
@@ -57,7 +64,7 @@ export default function EventCard({
           className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
         />
 
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/55 via-slate-950/10 to-transparent" />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/60 via-slate-950/15 to-transparent" />
 
         <div className="absolute top-3 right-3 left-3 flex items-center justify-between gap-2">
           <span
@@ -69,7 +76,7 @@ export default function EventCard({
           {isRegistered && (
             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/95 px-2.5 py-1 text-[11px] font-semibold text-white shadow-xs backdrop-blur-sm">
               <CheckCircle2 className="h-3 w-3" />
-              Registered
+              {registrationInfo?.status || 'Registered'}
             </span>
           )}
         </div>
@@ -78,14 +85,20 @@ export default function EventCard({
           <span className="truncate drop-shadow-xs">By {event.organizer}</span>
           <span
             className={`shrink-0 rounded-md px-2 py-0.5 backdrop-blur-sm ${
-              availableSeats === 0
-                ? 'bg-red-500/85 text-white'
-                : availableSeats <= 15
-                  ? 'bg-amber-500/85 text-white'
-                  : 'bg-slate-900/60 text-white'
+              isClosed
+                ? 'bg-slate-700/85 text-white'
+                : availableSeats === 0
+                  ? 'bg-red-500/85 text-white'
+                  : availableSeats <= 15
+                    ? 'bg-amber-500/85 text-white'
+                    : 'bg-slate-900/60 text-white'
             }`}
           >
-            {availableSeats === 0 ? 'Full' : `${availableSeats} seats left`}
+            {isClosed
+              ? event.status
+              : availableSeats === 0
+                ? 'Full'
+                : `${availableSeats} seats left`}
           </span>
         </div>
       </Link>
@@ -120,7 +133,19 @@ export default function EventCard({
               <MapPin className="h-3.5 w-3.5 shrink-0 text-indigo-500" />
               <span className="truncate">{event.venue}</span>
             </div>
+
+            <div className="flex items-center gap-1.5">
+              <Building2 className="h-3.5 w-3.5 shrink-0 text-indigo-500" />
+              <span className="truncate">{event.organizer}</span>
+            </div>
           </div>
+
+          {registrationInfo?.registeredAt && (
+            <div className="mt-3 rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-3 py-2 text-[11px] text-emerald-800">
+              <span className="font-semibold">Registered on:</span>{' '}
+              {registrationInfo.registeredAt}
+            </div>
+          )}
 
           {/* Seat Occupancy Bar */}
           <div className="mt-4">
@@ -149,12 +174,18 @@ export default function EventCard({
           {onRegisterToggle && (
             <Button
               size="sm"
-              variant={isRegistered ? 'secondary' : 'primary'}
-              disabled={isFull}
-              onClick={() => onRegisterToggle(event.id)}
+              variant={isRegistered ? 'dangerOutline' : 'primary'}
+              disabled={registrationDisabled}
+              onClick={() => onRegisterToggle(event)}
               className="flex-1"
             >
-              {isRegistered ? 'Cancel Pass' : isFull ? 'Event Full' : 'Register'}
+              {isRegistered
+                ? 'Cancel Registration'
+                : isClosed
+                  ? event.status
+                  : isFull
+                    ? 'Event Full'
+                    : 'Register'}
             </Button>
           )}
 
@@ -166,7 +197,7 @@ export default function EventCard({
               className={!onRegisterToggle && !onEdit && !onDelete ? 'flex-1' : ''}
             >
               <Eye className="h-3.5 w-3.5" />
-              Details
+              View Details
             </Button>
           ) : (
             <Link
@@ -179,7 +210,7 @@ export default function EventCard({
                 className="w-full"
               >
                 <Eye className="h-3.5 w-3.5" />
-                Details
+                View Details
               </Button>
             </Link>
           )}

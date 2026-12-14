@@ -1,11 +1,13 @@
 import {
   ArrowRight,
+  CalendarCheck2,
   CalendarDays,
   ClipboardCheck,
+  Compass,
   Sparkles,
   Ticket,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Bar,
@@ -17,80 +19,152 @@ import {
   YAxis,
 } from 'recharts';
 import EventCard from '../components/EventCard';
-import EventDetailsModal from '../components/EventDetailsModal';
 import RecentActivity from '../components/RecentActivity';
 import StatsCard from '../components/StatsCard';
 import Button from '../components/ui/Button';
+import ConfirmDialog from '../components/ui/ConfirmDialog';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import {
-  cancelRegistration,
-  getActivities,
-  getEvents,
-  getUserRegistrations,
-  registerForEvent,
-} from '../services/storage';
+  cancelStudentRegistration,
+  getAllEvents,
+  getAvailableSeats,
+  registerStudentForEvent,
+} from '../services/eventService';
+import { getActivities, getUserRegistrations } from '../services/storage';
 
 export default function StudentDashboard() {
   const { user } = useAuth();
   const { toast } = useToast();
 
-  const [events, setEvents] = useState(() => getEvents());
+  const [events, setEvents] = useState(() => getAllEvents());
   const [registrations, setRegistrations] = useState(() =>
-    getUserRegistrations(user.email)
+    getUserRegistrations(user?.email)
   );
   const [activities, setActivities] = useState(() => getActivities());
-  const [selectedEvent, setSelectedEvent] = useState(null);
+  const [cancelTarget, setCancelTarget] = useState(null);
 
-  const registeredEventIds = new Set(registrations.map((reg) => reg.eventId));
-  const totalAvailableSeats = events.reduce(
-    (sum, evt) => sum + Math.max(0, evt.capacity - evt.registeredCount),
-    0
+  const eventsById = useMemo(
+    () => new Map(events.map((evt) => [evt.id, evt])),
+    [events]
   );
 
-  // Category distribution for Recharts
-  const categoryStats = Object.values(
-    events.reduce((acc, evt) => {
-      if (!acc[evt.category]) {
-        acc[evt.category] = { category: evt.category, Available: 0, Filled: 0 };
-      }
-      acc[evt.category].Filled += evt.registeredCount;
-      acc[evt.category].Available += Math.max(
-        0,
-        evt.capacity - evt.registeredCount
-      );
-      return acc;
-    }, {})
+  // Only count active registrations whose events still exist
+  const activeRegisteredEvents = useMemo(
+    () =>
+      registrations
+        .map((reg) => {
+          const event = eventsById.get(reg.eventId);
+          return event
+            ? { ...event, registrationDate: reg.registeredAt }
+            : null;
+        })
+        .filter(Boolean),
+    [registrations, eventsById]
+  );
+
+  const registeredEventIds = useMemo(
+    () => new Set(activeRegisteredEvents.map((evt) => evt.id)),
+    [activeRegisteredEvents]
+  );
+
+  const availableEvents = useMemo(
+    () =>
+      events.filter(
+        (evt) =>
+          evt.status !== 'Cancelled' &&
+          evt.status !== 'Completed' &&
+          evt.status !== 'Closed'
+      ),
+    [events]
+  );
+
+  const upcomingRegisteredEvents = useMemo(
+    () =>
+      activeRegisteredEvents
+        .filter(
+          (evt) =>
+            evt.status !== 'Cancelled' &&
+            evt.status !== 'Completed' &&
+            evt.status !== 'Closed'
+        )
+        .sort((a, b) => (a.date || '').localeCompare(b.date || '')),
+    [activeRegisteredEvents]
+  );
+
+  const recentlyAddedEvents = useMemo(
+    () =>
+      [...availableEvents]
+        .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
+        .slice(0, 4),
+    [availableEvents]
+  );
+
+  const totalOpenSeats = useMemo(
+    () =>
+      availableEvents.reduce((sum, evt) => sum + getAvailableSeats(evt), 0),
+    [availableEvents]
+  );
+
+  const categoryStats = useMemo(
+    () =>
+      Object.values(
+        availableEvents.reduce((acc, evt) => {
+          if (!acc[evt.category]) {
+            acc[evt.category] = {
+              category: evt.category,
+              Available: 0,
+              Filled: 0,
+            };
+          }
+          acc[evt.category].Filled += evt.registeredCount;
+          acc[evt.category].Available += getAvailableSeats(evt);
+          return acc;
+        }, {})
+      ),
+    [availableEvents]
   );
 
   function refreshData() {
-    setEvents(getEvents());
-    setRegistrations(getUserRegistrations(user.email));
+    setEvents(getAllEvents());
+    setRegistrations(getUserRegistrations(user?.email));
     setActivities(getActivities());
   }
 
-  function handleToggleRegistration(eventId) {
-    const isRegistered = registeredEventIds.has(eventId);
-    const result = isRegistered
-      ? cancelRegistration(eventId, user.email)
-      : registerForEvent(eventId, user);
+  function handleRegisterToggle(event) {
+    if (!event) return;
 
+    if (registeredEventIds.has(event.id)) {
+      setCancelTarget(event);
+      return;
+    }
+
+    const result = registerStudentForEvent(event.id, user);
     if (result.success) {
-      if (isRegistered) {
-        toast.info(
-          'Registration cancelled',
-          `Your pass for "${result.event?.title}" has been released.`
-        );
-      } else {
-        toast.success(
-          'Registration successful',
-          `You're confirmed for "${result.event?.title}".`
-        );
-      }
+      toast.success(
+        'Registration successful',
+        `You are confirmed for "${event.title}".`
+      );
       refreshData();
     } else {
-      toast.error('Action unavailable', result.message);
+      toast.error('Registration unavailable', result.message);
     }
+  }
+
+  function handleConfirmCancel() {
+    if (!cancelTarget) return;
+
+    const result = cancelStudentRegistration(cancelTarget.id, user);
+    if (result.success) {
+      toast.success(
+        'Registration cancelled',
+        `Your pass for "${cancelTarget.title}" was cancelled.`
+      );
+      refreshData();
+    } else {
+      toast.error('Cancellation failed', result.message);
+    }
+    setCancelTarget(null);
   }
 
   return (
@@ -104,15 +178,15 @@ export default function StudentDashboard() {
           <div>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-indigo-50 backdrop-blur-xs">
               <Sparkles className="h-3.5 w-3.5" />
-              Student Workspace • {user.department}
+              Student Portal • {user.department}
               {user.year ? ` (${user.year})` : ''}
             </span>
             <h1 className="mt-3 text-2xl font-bold tracking-tight sm:text-3xl">
               Welcome back, {user.name}
             </h1>
             <p className="mt-1.5 max-w-xl text-sm text-indigo-100">
-              Explore upcoming campus hackathons, workshops, and cultural
-              showcases. Reserve your seat with one click.
+              Track your upcoming passes, discover newly added college events,
+              and reserve seats before they fill up.
             </p>
           </div>
 
@@ -122,6 +196,7 @@ export default function StudentDashboard() {
                 variant="outline"
                 className="border-white/25 bg-white text-indigo-700 hover:bg-indigo-50 hover:text-indigo-800"
               >
+                <Compass className="h-4 w-4" />
                 Browse Events
                 <ArrowRight className="h-4 w-4" />
               </Button>
@@ -130,34 +205,136 @@ export default function StudentDashboard() {
         </div>
       </section>
 
-      {/* Staggered Stats Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      {/* Dynamic Statistics Cards */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatsCard
           index={0}
-          title="Campus Events"
-          value={events.length}
-          subtitle="Published this semester"
+          title="Available Events"
+          value={availableEvents.length}
+          subtitle="Open for discovery"
           icon={CalendarDays}
           variant="indigo"
           badge="Live"
         />
         <StatsCard
           index={1}
-          title="My Registrations"
-          value={registrations.length}
-          subtitle="Active student passes"
+          title="Registered Events"
+          value={activeRegisteredEvents.length}
+          subtitle="Confirmed passes"
           icon={ClipboardCheck}
           variant="emerald"
         />
         <StatsCard
           index={2}
-          title="Available Seats"
-          value={totalAvailableSeats}
-          subtitle="Open spots across campus"
-          icon={Ticket}
+          title="Upcoming Registered"
+          value={upcomingRegisteredEvents.length}
+          subtitle="Scheduled on your calendar"
+          icon={CalendarCheck2}
           variant="violet"
         />
+        <StatsCard
+          index={3}
+          title="Open Seats"
+          value={totalOpenSeats}
+          subtitle="Available across campus"
+          icon={Ticket}
+          variant="amber"
+        />
       </div>
+
+      {/* Upcoming Registered Events */}
+      <section>
+        <div className="mb-4 flex items-center justify-between gap-2">
+          <div>
+            <h2 className="text-lg font-semibold text-slate-900">
+              Upcoming Registered Events
+            </h2>
+            <p className="text-xs text-slate-500">
+              Your active passes for upcoming campus events
+            </p>
+          </div>
+          <Link
+            to="/student/registrations"
+            className="text-sm font-semibold text-indigo-600 transition-colors hover:text-indigo-700 hover:underline"
+          >
+            View All Registrations →
+          </Link>
+        </div>
+
+        {upcomingRegisteredEvents.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
+            <ClipboardCheck className="mx-auto mb-3 h-9 w-9 text-slate-300" />
+            <h3 className="text-sm font-semibold text-slate-800">
+              No upcoming registered events yet
+            </h3>
+            <p className="mt-1 text-xs text-slate-500">
+              Browse campus events and register to see your upcoming passes
+              here.
+            </p>
+            <Link to="/events" className="mt-4 inline-block">
+              <Button size="sm" variant="primary">
+                Browse Events
+              </Button>
+            </Link>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+            {upcomingRegisteredEvents.slice(0, 2).map((event, idx) => (
+              <EventCard
+                key={event.id}
+                index={idx}
+                event={event}
+                isRegistered
+                onRegisterToggle={handleRegisterToggle}
+              />
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Recently Added Events */}
+      <section>
+        <div className="mb-4 flex items-center justify-between gap-2">
+          <div>
+            <h2 className="text-lg font-semibold text-slate-900">
+              Recently Added Events
+            </h2>
+            <p className="text-xs text-slate-500">
+              Newest workshops, hackathons, and campus showcases
+            </p>
+          </div>
+          <Link
+            to="/events"
+            className="text-sm font-semibold text-indigo-600 transition-colors hover:text-indigo-700 hover:underline"
+          >
+            Browse All →
+          </Link>
+        </div>
+
+        {recentlyAddedEvents.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center">
+            <CalendarDays className="mx-auto mb-3 h-10 w-10 text-slate-300" />
+            <h3 className="text-base font-semibold text-slate-800">
+              No events available right now
+            </h3>
+            <p className="mt-1 text-sm text-slate-500">
+              Check back soon for newly published college events.
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+            {recentlyAddedEvents.map((event, idx) => (
+              <EventCard
+                key={event.id}
+                index={idx}
+                event={event}
+                isRegistered={registeredEventIds.has(event.id)}
+                onRegisterToggle={handleRegisterToggle}
+              />
+            ))}
+          </div>
+        )}
+      </section>
 
       {/* Analytics + Recent Activity */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
@@ -222,59 +399,14 @@ export default function StudentDashboard() {
         <RecentActivity activities={activities} />
       </div>
 
-      {/* Upcoming Events Grid */}
-      <section>
-        <div className="mb-4 flex items-center justify-between gap-2">
-          <div>
-            <h2 className="text-lg font-semibold text-slate-900">
-              Upcoming Events
-            </h2>
-            <p className="text-xs text-slate-500">
-              Handpicked highlights happening soon on campus
-            </p>
-          </div>
-          <Link
-            to="/student/registrations"
-            className="text-sm font-semibold text-indigo-600 transition-colors hover:text-indigo-700 hover:underline"
-          >
-            My Registrations →
-          </Link>
-        </div>
-
-        {events.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center">
-            <CalendarDays className="mx-auto mb-3 h-10 w-10 text-slate-300" />
-            <h3 className="text-base font-semibold text-slate-800">
-              No upcoming events
-            </h3>
-            <p className="mt-1 text-sm text-slate-500">
-              Check back soon for newly announced college events.
-            </p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-            {events.slice(0, 4).map((event, idx) => (
-              <EventCard
-                key={event.id}
-                index={idx}
-                event={event}
-                isRegistered={registeredEventIds.has(event.id)}
-                onRegisterToggle={handleToggleRegistration}
-                onViewDetails={(evt) => setSelectedEvent(evt)}
-              />
-            ))}
-          </div>
-        )}
-      </section>
-
-      <EventDetailsModal
-        event={selectedEvent}
-        isOpen={Boolean(selectedEvent)}
-        onClose={() => setSelectedEvent(null)}
-        isRegistered={
-          selectedEvent ? registeredEventIds.has(selectedEvent.id) : false
-        }
-        onRegisterToggle={handleToggleRegistration}
+      <ConfirmDialog
+        isOpen={Boolean(cancelTarget)}
+        onClose={() => setCancelTarget(null)}
+        onConfirm={handleConfirmCancel}
+        title="Cancel Registration?"
+        message={`Are you sure you want to cancel your registration for "${cancelTarget?.title}"? Your seat will be released immediately.`}
+        confirmLabel="Yes, Cancel Pass"
+        cancelLabel="Keep Pass"
       />
     </div>
   );

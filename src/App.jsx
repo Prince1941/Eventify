@@ -5,11 +5,11 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
 import AdminDashboard from './pages/AdminDashboard';
 import EventDetails from './pages/EventDetails';
-import EventsPage from './pages/EventsPage';
+import Events from './pages/Events';
 import LoginPage from './pages/LoginPage';
 import ManageEvents from './pages/ManageEvents';
 import ManageRegistrationsPage from './pages/ManageRegistrationsPage';
-import MyRegistrationsPage from './pages/MyRegistrationsPage';
+import MyRegistrations from './pages/MyRegistrations';
 import NotFoundPage from './pages/NotFoundPage';
 import StudentDashboard from './pages/StudentDashboard';
 import UnauthorizedPage from './pages/UnauthorizedPage';
@@ -39,7 +39,7 @@ export default function App() {
             {/* Authenticated shared shell layout */}
             <Route element={<ProtectedRoute allowedRoles={['student', 'admin']} />}>
               <Route element={<Layout />}>
-                <Route path="/events" element={<EventsPage />} />
+                <Route path="/events" element={<Events />} />
                 <Route path="/events/:eventId" element={<EventDetails />} />
 
                 {/* Student-only protected routes */}
@@ -47,7 +47,7 @@ export default function App() {
                   <Route path="/student" element={<StudentDashboard />} />
                   <Route
                     path="/student/registrations"
-                    element={<MyRegistrationsPage />}
+                    element={<MyRegistrations />}
                   />
                 </Route>
 
