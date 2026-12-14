@@ -5,7 +5,7 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import AdminDashboard from './pages/AdminDashboard';
 import EventsPage from './pages/EventsPage';
 import LoginPage from './pages/LoginPage';
-import ManageEventsPage from './pages/ManageEventsPage';
+import ManageEvents from './pages/ManageEvents';
 import ManageRegistrationsPage from './pages/ManageRegistrationsPage';
 import MyRegistrationsPage from './pages/MyRegistrationsPage';
 import NotFoundPage from './pages/NotFoundPage';
@@ -50,7 +50,7 @@ export default function App() {
               {/* Admin-only protected routes */}
               <Route element={<ProtectedRoute allowedRoles={['admin']} />}>
                 <Route path="/admin" element={<AdminDashboard />} />
-                <Route path="/admin/events" element={<ManageEventsPage />} />
+                <Route path="/admin/events" element={<ManageEvents />} />
                 <Route
                   path="/admin/registrations"
                   element={<ManageRegistrationsPage />}
