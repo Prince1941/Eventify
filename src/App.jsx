@@ -8,7 +8,7 @@ import EventDetails from './pages/EventDetails';
 import Events from './pages/Events';
 import LoginPage from './pages/LoginPage';
 import ManageEvents from './pages/ManageEvents';
-import ManageRegistrationsPage from './pages/ManageRegistrationsPage';
+import ManageRegistrations from './pages/ManageRegistrations';
 import MyRegistrations from './pages/MyRegistrations';
 import NotFoundPage from './pages/NotFoundPage';
 import StudentDashboard from './pages/StudentDashboard';
@@ -57,7 +57,7 @@ export default function App() {
                   <Route path="/admin/events" element={<ManageEvents />} />
                   <Route
                     path="/admin/registrations"
-                    element={<ManageRegistrationsPage />}
+                    element={<ManageRegistrations />}
                   />
                 </Route>
               </Route>
