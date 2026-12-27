@@ -72,7 +72,7 @@ before(async () => {
     body: {
       name: 'Priya Menon',
       email: 'priya.notif@eventify.com',
-      password: 'password123',
+      password: 'Password@123',
       usn: '1TD24CS301',
       phone: '9876543301',
       department: 'Computer Science and Engineering',
@@ -86,7 +86,7 @@ before(async () => {
     body: {
       name: 'Pending User',
       email: 'pending.notif@eventify.com',
-      password: 'password123',
+      password: 'Password@123',
       usn: '1TD24CS302',
       phone: '9876543302',
       department: 'Computer Science and Engineering',

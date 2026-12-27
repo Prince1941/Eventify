@@ -66,7 +66,7 @@ test('Authentication: student signup enforces student role, login returns JWT, i
     body: {
       name: 'Riya Patel',
       email: 'riya.test@eventify.com',
-      password: 'password123',
+      password: 'Password@123',
       role: 'admin',
       department: 'Computer Science and Engineering',
       year: '2nd Year',
@@ -86,7 +86,8 @@ test('Authentication: student signup enforces student role, login returns JWT, i
     body: {
       name: 'Riya Duplicate',
       email: 'riya.test@eventify.com',
-      password: 'password123',
+      password: 'Password@123',
+      phone: '9876500001',
     },
   });
   assert.equal(duplicate.status, 409);
@@ -191,7 +192,7 @@ test('Registration lifecycle: server validation, capacity math, approval, cancel
   });
   const student2Login = await apiRequest('/auth/login', {
     method: 'POST',
-    body: { email: 'riya.test@eventify.com', password: 'password123' },
+    body: { email: 'riya.test@eventify.com', password: 'Password@123' },
   });
   const adminLogin = await apiRequest('/auth/login', {
     method: 'POST',

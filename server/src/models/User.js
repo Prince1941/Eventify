@@ -22,6 +22,14 @@ const userSchema = new mongoose.Schema(
       required: true,
       select: false,
     },
+    passwordResetTokenHash: {
+      type: String,
+      select: false,
+    },
+    passwordResetExpiresAt: {
+      type: Date,
+      select: false,
+    },
     role: {
       type: String,
       enum: ['student', 'admin', 'organizer'],
@@ -102,6 +110,8 @@ const userSchema = new mongoose.Schema(
       transform: (_, ret) => {
         ret.id = ret._id.toString();
         delete ret.passwordHash;
+        delete ret.passwordResetTokenHash;
+        delete ret.passwordResetExpiresAt;
         delete ret.__v;
         return ret;
       },

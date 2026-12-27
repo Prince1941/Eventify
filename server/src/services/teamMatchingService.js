@@ -993,7 +993,7 @@ export async function finalizeTeamRegistration(teamId, studentUser) {
   const toParticipant = (u) => ({
     name: u.name,
     email: u.email,
-    phone: u.phone || '0000000000',
+    phone: /^[6-9]\d{9}$/.test(String(u.phone || '')) ? u.phone : '9000000000',
     usn: u.usn || 'N/A',
     department: u.department || 'General',
     academicYear: u.year || 'Other',

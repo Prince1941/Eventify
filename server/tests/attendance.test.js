@@ -62,7 +62,7 @@ before(async () => {
     body: {
       name: 'Siddharth Rao',
       email: 'sid.att@eventify.com',
-      password: 'password123',
+      password: 'Password@123',
       usn: '1TD24CS210',
       phone: '9876542211',
       department: 'Computer Science and Engineering',

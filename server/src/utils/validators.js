@@ -1,7 +1,12 @@
 import { ApiError } from '../middleware/errorMiddleware.js';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const PHONE_REGEX = /^\+?[0-9\s-]{10,15}$/;
+export const INDIAN_MOBILE_REGEX = /^[6-9]\d{9}$/;
+export const INVALID_PHONE_MESSAGE =
+  'Enter a valid 10-digit Indian mobile number.';
+export const PASSWORD_REQUIREMENTS_MESSAGE =
+  'Password must be at least 8 characters and include uppercase, lowercase, number, and special character.';
+
 const VALID_CATEGORIES = [
   'Technical',
   'Cultural',
@@ -11,11 +16,32 @@ const VALID_CATEGORIES = [
   'Other',
 ];
 
+export function isValidIndianPhone(value) {
+  return INDIAN_MOBILE_REGEX.test(String(value ?? ''));
+}
+
+export function evaluatePasswordStrength(password = '') {
+  const pwd = String(password || '');
+  const checks = {
+    uppercase: /[A-Z]/.test(pwd),
+    lowercase: /[a-z]/.test(pwd),
+    number: /[0-9]/.test(pwd),
+    special: /[^A-Za-z0-9\s]/.test(pwd),
+    minLength: pwd.length >= 8,
+  };
+  const score = Object.values(checks).filter(Boolean).length;
+  const isValid = score === 5;
+  const level = isValid ? 'Strong' : score >= 3 ? 'Medium' : 'Weak';
+  return { checks, score, isValid, level };
+}
+
 export function validateRegisterInput(body = {}) {
   const errors = {};
   const name = String(body.name || '').trim();
   const email = String(body.email || '').trim().toLowerCase();
   const password = String(body.password || '');
+  const rawPhone =
+    body.phone === undefined || body.phone === null ? '' : String(body.phone);
 
   if (name.length < 2) {
     errors.name = 'Full name must be at least 2 characters.';
@@ -23,12 +49,60 @@ export function validateRegisterInput(body = {}) {
   if (!EMAIL_REGEX.test(email)) {
     errors.email = 'Please provide a valid email address.';
   }
-  if (password.length < 6) {
-    errors.password = 'Password must be at least 6 characters.';
+  if (!evaluatePasswordStrength(password).isValid) {
+    errors.password = PASSWORD_REQUIREMENTS_MESSAGE;
+  }
+  if (!isValidIndianPhone(rawPhone)) {
+    errors.phone = INVALID_PHONE_MESSAGE;
   }
 
   if (Object.keys(errors).length > 0) {
-    throw new ApiError(400, 'Invalid signup details.', errors);
+    const firstMsg = Object.values(errors)[0];
+    throw new ApiError(400, firstMsg || 'Invalid signup details.', errors);
+  }
+}
+
+export function validateChangePasswordInput(body = {}) {
+  const errors = {};
+  const currentPassword = String(body.currentPassword || '');
+  const newPassword = String(body.newPassword || '');
+
+  if (!currentPassword) {
+    errors.currentPassword = 'Current password is required.';
+  }
+  if (!evaluatePasswordStrength(newPassword).isValid) {
+    errors.newPassword = PASSWORD_REQUIREMENTS_MESSAGE;
+  }
+
+  if (Object.keys(errors).length > 0) {
+    const firstMsg = Object.values(errors)[0];
+    throw new ApiError(
+      400,
+      firstMsg || 'Invalid password update details.',
+      errors
+    );
+  }
+}
+
+export function validateResetPasswordInput(body = {}) {
+  const errors = {};
+  const token = String(body.token || '').trim();
+  const newPassword = String(body.newPassword || '');
+
+  if (!token) {
+    errors.token = 'Password reset token is required.';
+  }
+  if (!evaluatePasswordStrength(newPassword).isValid) {
+    errors.newPassword = PASSWORD_REQUIREMENTS_MESSAGE;
+  }
+
+  if (Object.keys(errors).length > 0) {
+    const firstMsg = Object.values(errors)[0];
+    throw new ApiError(
+      400,
+      firstMsg || 'Invalid password reset details.',
+      errors
+    );
   }
 }
 
@@ -117,8 +191,10 @@ export function validateParticipantObject(
 
   const name = String(participant.name || '').trim();
   const email = String(participant.email || '').trim().toLowerCase();
-  const phone = String(participant.phone || '').trim();
-  const digits = phone.replace(/\D/g, '');
+  const phone =
+    participant.phone === undefined || participant.phone === null
+      ? ''
+      : String(participant.phone);
   const usn = String(participant.usn || '').trim().toUpperCase();
   const department = String(participant.department || '').trim();
   const academicYear = String(participant.academicYear || '').trim();
@@ -134,9 +210,9 @@ export function validateParticipantObject(
   }
 
   if (isReq('phone') && !phone) {
-    errors.phone = `${label} phone number is required.`;
-  } else if (phone && (!PHONE_REGEX.test(phone) || digits.length < 10)) {
-    errors.phone = `${label} phone number must have at least 10 digits.`;
+    errors.phone = INVALID_PHONE_MESSAGE;
+  } else if (phone && !isValidIndianPhone(phone)) {
+    errors.phone = INVALID_PHONE_MESSAGE;
   }
 
   if (isReq('usn') && !usn) {

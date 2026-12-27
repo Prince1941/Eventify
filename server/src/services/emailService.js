@@ -260,3 +260,37 @@ export async function deliverNotificationEmail({
     return { status: 'failed', delivered: false, error: errorMessage };
   }
 }
+
+export async function sendPasswordResetEmail(user, resetToken) {
+  const transporter = getActiveTransporter();
+  if (!transporter || !user?.email) {
+    return { status: 'skipped', delivered: false };
+  }
+
+  const env = getEnv();
+  const resetUrl = `${env.appUrl}/login?resetToken=${encodeURIComponent(resetToken)}`;
+  const html = renderEventifyEmailHtml({
+    recipientName: user.name || 'Student',
+    title: 'Eventify Password Reset Request',
+    message: `Use this one-time password reset token within 15 minutes: ${resetToken}`,
+    actionUrl: `/login?resetToken=${encodeURIComponent(resetToken)}`,
+    actionLabel: 'Reset Password',
+    isCritical: true,
+  });
+
+  try {
+    const info = await transporter.sendMail({
+      from: env.emailFrom,
+      to: user.email,
+      subject: '[Eventify] Password Reset Verification',
+      text: `Hello ${user.name || 'User'},\n\nUse this token within 15 minutes to reset your password: ${resetToken}\n\nOpen: ${resetUrl}`,
+      html,
+    });
+    return {
+      status: info?.messageId ? 'sent' : 'failed',
+      delivered: Boolean(info?.messageId),
+    };
+  } catch (err) {
+    return { status: 'failed', delivered: false, error: err?.message || 'SMTP error' };
+  }
+}

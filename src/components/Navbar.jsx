@@ -18,12 +18,14 @@ import {
   markAllNotificationsRead,
   markNotificationRead,
 } from '../services/eventService';
+import AccountSettingsModal from './AccountSettingsModal';
 
 export default function Navbar({ isSidebarOpen = false, onToggleSidebar }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
 
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [accountModalOpen, setAccountModalOpen] = useState(false);
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const dropdownRef = useRef(null);
@@ -251,7 +253,12 @@ export default function Navbar({ isSidebarOpen = false, onToggleSidebar }) {
             )}
           </div>
 
-          <div className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50/90 px-2 py-1 sm:gap-2 sm:px-3 sm:py-1.5">
+          <button
+            type="button"
+            onClick={() => setAccountModalOpen(true)}
+            title="Edit Profile & Change Password"
+            className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50/90 px-2 py-1 transition hover:border-indigo-200 hover:bg-indigo-50/60 sm:gap-2 sm:px-3 sm:py-1.5"
+          >
             {isAdmin ? (
               <ShieldCheck className="h-4 w-4 shrink-0 text-amber-600" />
             ) : (
@@ -272,7 +279,7 @@ export default function Navbar({ isSidebarOpen = false, onToggleSidebar }) {
                 {user.role}
               </span>
             </div>
-          </div>
+          </button>
 
           <button
             type="button"
@@ -284,6 +291,14 @@ export default function Navbar({ isSidebarOpen = false, onToggleSidebar }) {
           </button>
         </div>
       </div>
+
+      {accountModalOpen && (
+        <AccountSettingsModal
+          key={user?.id || user?._id || 'account-modal'}
+          isOpen={accountModalOpen}
+          onClose={() => setAccountModalOpen(false)}
+        />
+      )}
     </header>
   );
 }

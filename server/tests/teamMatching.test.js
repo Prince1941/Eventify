@@ -69,7 +69,7 @@ before(async () => {
     body: {
       name: 'Maya Krishnan',
       email: 'maya.tm@eventify.com',
-      password: 'password123',
+      password: 'Password@123',
       usn: '1TD24CS601',
       phone: '9876546601',
       department: 'Information Science and Engineering',
@@ -84,7 +84,7 @@ before(async () => {
     body: {
       name: 'Arjun Nair',
       email: 'arjun.tm@eventify.com',
-      password: 'password123',
+      password: 'Password@123',
       usn: '1TD24CS602',
       phone: '9876546602',
       department: 'Artificial Intelligence and Machine Learning',
@@ -99,7 +99,7 @@ before(async () => {
     body: {
       name: 'Kriti Joshi',
       email: 'kriti.tm@eventify.com',
-      password: 'password123',
+      password: 'Password@123',
       usn: '1TD24CS603',
       phone: '9876546603',
       department: 'Computer Science and Engineering',

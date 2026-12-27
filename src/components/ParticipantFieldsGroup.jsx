@@ -1,7 +1,9 @@
+import { useState } from 'react';
 import {
   ACADEMIC_YEAR_OPTIONS,
   DEPARTMENT_OPTIONS,
 } from '../data/initialData';
+import PhoneValidationFeedback from './PhoneValidationFeedback';
 
 export default function ParticipantFieldsGroup({
   prefix,
@@ -11,6 +13,7 @@ export default function ParticipantFieldsGroup({
   onChange,
   showCollege = true,
 }) {
+  const [phoneTouched, setPhoneTouched] = useState(false);
   const isFieldRequired = (key) =>
     requiredFields.length === 0 || requiredFields.includes(key);
 
@@ -88,14 +91,22 @@ export default function ParticipantFieldsGroup({
         <input
           id={`${prefix}-phone`}
           type="tel"
+          inputMode="numeric"
           value={values.phone || ''}
-          onChange={(e) => onChange('phone', e.target.value)}
-          placeholder="10-digit mobile number"
+          onChange={(e) => {
+            setPhoneTouched(true);
+            onChange('phone', e.target.value);
+          }}
+          onBlur={() => setPhoneTouched(true)}
+          placeholder="10-digit Indian mobile number"
           className={inputClass(errors.phone)}
         />
-        {errors.phone && (
-          <p className="mt-1 text-xs text-red-600">{errors.phone}</p>
-        )}
+        <PhoneValidationFeedback
+          value={values.phone || ''}
+          error={errors.phone}
+          required={isFieldRequired('phone')}
+          touched={phoneTouched}
+        />
       </div>
 
       <div>

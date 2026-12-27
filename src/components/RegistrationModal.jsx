@@ -25,6 +25,7 @@ import {
   joinEventWaitlist,
   registerStudentForEvent,
 } from '../services/eventService';
+import { validatePhoneNumber } from '../utils/validation';
 import ParticipantFieldsGroup from './ParticipantFieldsGroup';
 
 const STEPS = [
@@ -35,7 +36,6 @@ const STEPS = [
 ];
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const PHONE_REGEX = /^\+?[0-9\s-]{10,15}$/;
 
 function resolveUserDepartment(rawDept) {
   if (!rawDept) return { department: '', customDepartment: '' };
@@ -114,12 +114,11 @@ function validateParticipant(participant, requiredFields) {
     errs.email = 'Enter a valid email address.';
   }
 
-  const phone = String(participant.phone || '').trim();
-  const digitsOnly = phone.replace(/\D/g, '');
-  if (isReq('phone') && !phone) {
-    errs.phone = 'Phone number is required.';
-  } else if (phone && (!PHONE_REGEX.test(phone) || digitsOnly.length < 10)) {
-    errs.phone = 'Enter a valid phone number (at least 10 digits).';
+  const phoneResult = validatePhoneNumber(participant.phone, {
+    required: isReq('phone'),
+  });
+  if (!phoneResult.isValid) {
+    errs.phone = phoneResult.error;
   }
 
   if (isReq('usn') && !String(participant.usn || '').trim()) {

@@ -1,10 +1,19 @@
+import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { getEnv } from '../config/env.js';
 import { ApiError } from '../middleware/errorMiddleware.js';
 import { User } from '../models/User.js';
-import { validateLoginInput, validateRegisterInput } from '../utils/validators.js';
+import {
+  INVALID_PHONE_MESSAGE,
+  isValidIndianPhone,
+  validateChangePasswordInput,
+  validateLoginInput,
+  validateRegisterInput,
+  validateResetPasswordInput,
+} from '../utils/validators.js';
 import { recordAuditLog } from './auditLogService.js';
+import { sendPasswordResetEmail } from './emailService.js';
 
 function signToken(user) {
   const { jwtSecret, jwtExpiresIn } = getEnv();
@@ -38,7 +47,7 @@ export async function registerUser(body) {
     role: 'student',
     department: String(body.department || '').trim(),
     year: String(body.year || '').trim(),
-    phone: String(body.phone || '').trim(),
+    phone: String(body.phone),
     usn: String(body.usn || '').trim().toUpperCase(),
     college: String(body.college || '').trim(),
   });
@@ -150,7 +159,13 @@ export async function updateUserProfile(userId, body = {}) {
     user.year = String(body.year || '').trim();
   }
   if (body.phone !== undefined) {
-    user.phone = String(body.phone || '').trim();
+    const rawPhone = body.phone === null ? '' : String(body.phone);
+    if (!isValidIndianPhone(rawPhone)) {
+      throw new ApiError(400, INVALID_PHONE_MESSAGE, {
+        phone: INVALID_PHONE_MESSAGE,
+      });
+    }
+    user.phone = rawPhone;
   }
   if (body.usn !== undefined) {
     user.usn = String(body.usn || '').trim().toUpperCase();
@@ -175,6 +190,138 @@ export async function updateUserProfile(userId, body = {}) {
     after: { name: user.name, department: user.department, year: user.year },
   });
   return user;
+}
+
+export async function changeUserPassword(userId, body = {}) {
+  validateChangePasswordInput(body);
+
+  const user = await User.findById(userId).select('+passwordHash');
+  if (!user) {
+    throw new ApiError(404, 'User not found.');
+  }
+
+  const isCurrentValid = await bcrypt.compare(
+    String(body.currentPassword),
+    user.passwordHash
+  );
+  if (!isCurrentValid) {
+    await recordAuditLog({
+      actor: user,
+      actionType: 'SECURITY_PASSWORD_CHANGE_FAILED',
+      targetType: 'user',
+      targetId: user._id.toString(),
+      outcome: 'failure',
+      reason: 'Incorrect current password provided',
+    });
+    throw new ApiError(401, 'Current password is incorrect.', {
+      currentPassword: 'Current password is incorrect.',
+    });
+  }
+
+  user.passwordHash = await bcrypt.hash(String(body.newPassword), 10);
+  user.passwordResetTokenHash = undefined;
+  user.passwordResetExpiresAt = undefined;
+  await user.save();
+
+  await recordAuditLog({
+    actor: user,
+    actionType: 'USER_PASSWORD_CHANGED',
+    targetType: 'user',
+    targetId: user._id.toString(),
+    outcome: 'success',
+    reason: 'Authenticated user updated password',
+  });
+
+  return { updated: true };
+}
+
+export async function requestPasswordReset(body = {}) {
+  const email = String(body.email || '').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new ApiError(400, 'Please enter a valid email address.');
+  }
+
+  const user = await User.findOne({ email });
+  const env = getEnv();
+
+  if (!user) {
+    return {
+      emailSent: false,
+      message:
+        'If an account exists for that email, a password reset token has been generated.',
+    };
+  }
+
+  const rawToken = crypto.randomBytes(16).toString('hex');
+  const tokenHash = crypto
+    .createHash('sha256')
+    .update(rawToken)
+    .digest('hex');
+
+  user.passwordResetTokenHash = tokenHash;
+  user.passwordResetExpiresAt = new Date(Date.now() + 15 * 60 * 1000);
+  await user.save();
+
+  const emailRes = await sendPasswordResetEmail(user, rawToken);
+
+  await recordAuditLog({
+    actor: user,
+    actionType: 'USER_PASSWORD_RESET_REQUESTED',
+    targetType: 'user',
+    targetId: user._id.toString(),
+    outcome: 'success',
+    reason: 'Issued password reset verification token',
+  });
+
+  return {
+    emailSent: Boolean(emailRes?.delivered),
+    message:
+      'If an account exists for that email, a password reset token has been generated.',
+    ...(env.isProduction || env.emailEnabled
+      ? {}
+      : { resetTokenPreview: rawToken }),
+  };
+}
+
+export async function resetUserPassword(body = {}) {
+  validateResetPasswordInput(body);
+
+  const rawToken = String(body.token || '').trim();
+  const tokenHash = crypto
+    .createHash('sha256')
+    .update(rawToken)
+    .digest('hex');
+
+  const query = {
+    passwordResetTokenHash: tokenHash,
+    passwordResetExpiresAt: { $gt: new Date() },
+  };
+  if (body.email) {
+    query.email = String(body.email).trim().toLowerCase();
+  }
+
+  const user = await User.findOne(query).select(
+    '+passwordHash +passwordResetTokenHash +passwordResetExpiresAt'
+  );
+  if (!user) {
+    throw new ApiError(400, 'Invalid or expired password reset token.');
+  }
+
+  user.passwordHash = await bcrypt.hash(String(body.newPassword), 10);
+  user.passwordResetTokenHash = undefined;
+  user.passwordResetExpiresAt = undefined;
+  await user.save();
+
+  await recordAuditLog({
+    actor: user,
+    actionType: 'USER_PASSWORD_RESET',
+    targetType: 'user',
+    targetId: user._id.toString(),
+    outcome: 'success',
+    reason: 'Completed password reset with verification token',
+  });
+
+  return { reset: true };
 }
 
 export async function updateUserPermissionsAdmin(targetUserId, body = {}, adminUser) {

@@ -1,7 +1,7 @@
 import { AuditLog } from '../models/AuditLog.js';
 
 const SENSITIVE_KEY_PATTERN =
-  /^(password|passwordhash|token|tokenhash|encryptedtoken|qrtoken|jwt|secret|apikey|smtp_pass|refreshtoken|authorization)$/i;
+  /^(password|passwordhash|passwordresettokenhash|resettoken|newpassword|currentpassword|token|tokenhash|encryptedtoken|qrtoken|jwt|secret|apikey|smtp_pass|refreshtoken|authorization)$/i;
 
 export function sanitizeAuditPayload(value, depth = 0) {
   if (value === null || value === undefined) return value;

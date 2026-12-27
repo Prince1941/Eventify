@@ -59,7 +59,7 @@ before(async () => {
     body: {
       name: 'Neha Verma',
       email: 'neha.passes@eventify.com',
-      password: 'password123',
+      password: 'Password@123',
       usn: '1TD24CS150',
       phone: '9876541230',
       department: 'Computer Science and Engineering',

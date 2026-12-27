@@ -144,6 +144,61 @@ export function AuthProvider({ children }) {
       return {
         success: false,
         message: err.message || 'Unable to update profile.',
+        errors: err.errors || null,
+      };
+    }
+  }
+
+  async function changePassword(payload) {
+    try {
+      const response = await apiClient.post('/auth/change-password', payload);
+      const data = unwrapResponse(response);
+      return {
+        success: true,
+        message: 'Password updated successfully.',
+        data,
+      };
+    } catch (err) {
+      return {
+        success: false,
+        message: err.message || 'Unable to update password.',
+        errors: err.errors || null,
+      };
+    }
+  }
+
+  async function requestPasswordReset(email) {
+    try {
+      const response = await apiClient.post('/auth/forgot-password', { email });
+      const data = unwrapResponse(response);
+      return {
+        success: true,
+        message:
+          data?.message ||
+          'If an account matches that email, password reset instructions have been issued.',
+        resetTokenPreview: data?.resetTokenPreview || '',
+        emailSent: Boolean(data?.emailSent),
+      };
+    } catch (err) {
+      return {
+        success: false,
+        message: err.message || 'Unable to request password reset.',
+      };
+    }
+  }
+
+  async function resetPassword(payload) {
+    try {
+      await apiClient.post('/auth/reset-password', payload);
+      return {
+        success: true,
+        message: 'Password reset successfully. Please sign in with your new password.',
+      };
+    } catch (err) {
+      return {
+        success: false,
+        message: err.message || 'Unable to reset password.',
+        errors: err.errors || null,
       };
     }
   }
@@ -157,6 +212,9 @@ export function AuthProvider({ children }) {
     logout,
     refreshProfile,
     updateProfile,
+    changePassword,
+    requestPasswordReset,
+    resetPassword,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

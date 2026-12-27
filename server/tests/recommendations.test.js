@@ -116,7 +116,7 @@ before(async () => {
     body: {
       name: 'Seat Filler',
       email: 'filler.rec@eventify.com',
-      password: 'password123',
+      password: 'Password@123',
       usn: '1TD24CS501',
       phone: '9876545501',
       department: 'Computer Science and Engineering',

@@ -67,7 +67,7 @@ before(async () => {
     body: {
       name: 'Rohan Kulkarni',
       email: 'rohan.cert@eventify.com',
-      password: 'password123',
+      password: 'Password@123',
       usn: '1TD24CS401',
       phone: '9876544401',
       department: 'Computer Science and Engineering',
