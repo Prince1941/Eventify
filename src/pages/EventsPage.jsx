@@ -1,49 +1,93 @@
-import { PlusCircle, Search } from 'lucide-react';
-import { useState } from 'react';
+import { Loader2, PlusCircle, Search } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import EventCard from '../components/EventCard';
+import RegistrationModal from '../components/RegistrationModal';
+import Toast from '../components/Toast';
 import { useAuth } from '../context/AuthContext';
 import {
-  cancelRegistration,
-  getEvents,
-  getUserRegistrations,
-  registerForEvent,
-} from '../services/storage';
+  cancelStudentRegistration,
+  getAllEvents,
+  getMyRegistrations,
+  trackCategoryExploration,
+} from '../services/eventService';
 
-const CATEGORIES = ['All', 'Technical', 'Cultural', 'Workshop', 'Sports', 'Seminar'];
+const CATEGORIES = [
+  'All',
+  'Technical',
+  'Cultural',
+  'Workshop',
+  'Sports',
+  'Seminar',
+];
 
 export default function EventsPage() {
   const { user } = useAuth();
-  const [events, setEvents] = useState(() => getEvents());
-  const [registrations, setRegistrations] = useState(() =>
-    getUserRegistrations(user.email)
-  );
+  const [events, setEvents] = useState([]);
+  const [registrations, setRegistrations] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
+  const [registerModalEvent, setRegisterModalEvent] = useState(null);
+  const [toast, setToast] = useState(null);
 
-  const registeredIds = new Set(registrations.map((reg) => reg.eventId));
+  const refreshData = useCallback(async () => {
+    try {
+      setLoadError('');
+      const [eventsList, myRegs] = await Promise.all([
+        getAllEvents(),
+        user?.role === 'student' ? getMyRegistrations(false) : Promise.resolve([]),
+      ]);
+      setEvents(eventsList);
+      setRegistrations(myRegs);
+    } catch (err) {
+      setLoadError(err.message || 'Failed to load events.');
+    } finally {
+      setLoading(false);
+    }
+  }, [user?.role]);
+
+  useEffect(() => {
+    const id = setTimeout(refreshData, 0);
+    return () => clearTimeout(id);
+  }, [refreshData]);
+
+  const registrationsByEventId = useMemo(
+    () => new Map(registrations.map((reg) => [reg.eventId, reg])),
+    [registrations]
+  );
 
   const filteredEvents = events.filter((event) => {
     const matchesCategory =
       selectedCategory === 'All' || event.category === selectedCategory;
+    const q = searchQuery.toLowerCase();
     const matchesQuery =
-      event.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      event.organizer.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      event.venue.toLowerCase().includes(searchQuery.toLowerCase());
+      event.title.toLowerCase().includes(q) ||
+      event.organizer.toLowerCase().includes(q) ||
+      event.venue.toLowerCase().includes(q);
     return matchesCategory && matchesQuery;
   });
 
-  function handleAction(eventId) {
-    if (user.role !== 'student') return;
+  async function handleCancel(event) {
+    if (user?.role !== 'student') return;
+    const existing = registrationsByEventId.get(event.id);
+    if (!existing) return;
 
-    const isRegistered = registeredIds.has(eventId);
-    const result = isRegistered
-      ? cancelRegistration(eventId, user.email)
-      : registerForEvent(eventId, user);
-
+    const result = await cancelStudentRegistration(existing.id);
     if (result.success) {
-      setEvents(getEvents());
-      setRegistrations(getUserRegistrations(user.email));
+      await refreshData();
+      setToast({
+        type: 'info',
+        title: 'Registration Cancelled',
+        message: `Released seats for "${event.title}".`,
+      });
+    } else {
+      setToast({
+        type: 'error',
+        title: 'Cancellation Failed',
+        message: result.message,
+      });
     }
   }
 
@@ -87,7 +131,12 @@ export default function EventsPage() {
             <button
               key={category}
               type="button"
-              onClick={() => setSelectedCategory(category)}
+              onClick={() => {
+                setSelectedCategory(category);
+                if (user?.role === 'student' && category !== 'All') {
+                  trackCategoryExploration(category).catch(() => {});
+                }
+              }}
               className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all duration-150 ${
                 selectedCategory === category
                   ? 'bg-indigo-600 text-white shadow-2xs'
@@ -100,22 +149,61 @@ export default function EventsPage() {
         </div>
       </div>
 
-      {filteredEvents.length === 0 ? (
+      {loadError && (
+        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {loadError}
+        </div>
+      )}
+
+      {loading ? (
+        <div className="flex items-center justify-center rounded-2xl border border-slate-200 bg-white p-14 text-slate-500">
+          <Loader2 className="mr-2 h-5 w-5 animate-spin text-indigo-600" />
+          Loading campus events...
+        </div>
+      ) : filteredEvents.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
           No events match your current search or filter.
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
-          {filteredEvents.map((event) => (
-            <EventCard
-              key={event.id}
-              event={event}
-              isRegistered={registeredIds.has(event.id)}
-              onRegisterToggle={user.role === 'student' ? handleAction : undefined}
-            />
-          ))}
+          {filteredEvents.map((event) => {
+            const activeReg = registrationsByEventId.get(event.id);
+            return (
+              <EventCard
+                key={event.id}
+                event={event}
+                isRegistered={Boolean(activeReg)}
+                registrationStatus={activeReg?.status}
+                onRegisterClick={
+                  user.role === 'student'
+                    ? (evt) => setRegisterModalEvent(evt)
+                    : undefined
+                }
+                onCancelClick={
+                  user.role === 'student' ? handleCancel : undefined
+                }
+              />
+            );
+          })}
         </div>
       )}
+
+      <RegistrationModal
+        isOpen={Boolean(registerModalEvent)}
+        event={registerModalEvent}
+        user={user}
+        onClose={() => setRegisterModalEvent(null)}
+        onSuccess={async (registration) => {
+          await refreshData();
+          setToast({
+            type: 'success',
+            title: 'Registration Confirmed',
+            message: `ID ${registration.id} submitted (${registration.participantCount} participant${registration.participantCount > 1 ? 's' : ''}).`,
+          });
+        }}
+      />
+
+      <Toast toast={toast} onDismiss={() => setToast(null)} />
     </div>
   );
 }

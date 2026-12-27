@@ -1,12 +1,17 @@
 import {
+  Award,
+  Bell,
   CalendarDays,
   CalendarPlus,
   ClipboardCheck,
   ClipboardList,
   Compass,
   LayoutDashboard,
+  QrCode,
+  ScanLine,
   ShieldCheck,
   UserCheck,
+  Users,
 } from 'lucide-react';
 import { NavLink } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -28,6 +33,26 @@ const STUDENT_NAV = [
     label: 'My Registrations',
     icon: ClipboardCheck,
   },
+  {
+    to: '/student/passes',
+    label: 'My Event Passes',
+    icon: QrCode,
+  },
+  {
+    to: '/student/certificates',
+    label: 'My Certificates',
+    icon: Award,
+  },
+  {
+    to: '/student/find-team',
+    label: 'Find My Team',
+    icon: Users,
+  },
+  {
+    to: '/notifications',
+    label: 'Notifications',
+    icon: Bell,
+  },
 ];
 
 const ADMIN_NAV = [
@@ -48,9 +73,52 @@ const ADMIN_NAV = [
     icon: ClipboardList,
   },
   {
+    to: '/admin/scanner',
+    label: 'Attendance Scanner',
+    icon: ScanLine,
+  },
+  {
+    to: '/admin/attendance',
+    label: 'Attendance Analytics',
+    icon: UserCheck,
+  },
+  {
+    to: '/admin/certificates',
+    label: 'Certificates',
+    icon: Award,
+  },
+  {
     to: '/events',
     label: 'All Campus Events',
     icon: CalendarDays,
+  },
+  {
+    to: '/notifications',
+    label: 'Notifications',
+    icon: Bell,
+  },
+];
+
+const ORGANIZER_NAV = [
+  {
+    to: '/admin/scanner',
+    label: 'Attendance Scanner',
+    icon: ScanLine,
+  },
+  {
+    to: '/admin/attendance',
+    label: 'Attendance Dashboard',
+    icon: UserCheck,
+  },
+  {
+    to: '/events',
+    label: 'All Campus Events',
+    icon: CalendarDays,
+  },
+  {
+    to: '/notifications',
+    label: 'Notifications',
+    icon: Bell,
   },
 ];
 
@@ -60,7 +128,12 @@ export default function Sidebar({ isOpen = false, onClose }) {
   if (!user) return null;
 
   const isAdmin = user.role === 'admin';
-  const navItems = isAdmin ? ADMIN_NAV : STUDENT_NAV;
+  const isOrganizer = user.role === 'organizer';
+  const navItems = isAdmin
+    ? ADMIN_NAV
+    : isOrganizer
+      ? ORGANIZER_NAV
+      : STUDENT_NAV;
 
   return (
     <>
@@ -80,7 +153,11 @@ export default function Sidebar({ isOpen = false, onClose }) {
       >
         <div>
           <p className="mb-2 px-3 text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
-            {isAdmin ? 'Admin Portal' : 'Student Portal'}
+            {isAdmin
+              ? 'Admin Portal'
+              : isOrganizer
+                ? 'Organizer Portal'
+                : 'Student Portal'}
           </p>
 
           <nav className="space-y-1">

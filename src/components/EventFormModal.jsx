@@ -1,5 +1,17 @@
-import { Image as ImageIcon, PlusCircle, Save, Sparkles, X } from 'lucide-react';
+import {
+  Image as ImageIcon,
+  Loader2,
+  PlusCircle,
+  Save,
+  Settings2,
+  Sparkles,
+  X,
+} from 'lucide-react';
 import { useEffect, useState } from 'react';
+import {
+  DEFAULT_REQUIRED_FIELDS,
+  PARTICIPANT_FIELD_OPTIONS,
+} from '../data/initialData';
 import { EVENT_CATEGORIES } from '../services/eventService';
 import EventMediaBanner from './EventMediaBanner';
 
@@ -13,6 +25,17 @@ const EMPTY_FORM = {
   organizer: '',
   capacity: '100',
   image: '',
+  registrationType: 'individual',
+  minTeamSize: '2',
+  maxTeamSize: '4',
+  requireTeamName: true,
+  requireTeamLeader: true,
+  registrationDeadline: '',
+  status: 'Upcoming',
+  timezone: 'Asia/Kolkata',
+  requiredFields: DEFAULT_REQUIRED_FIELDS,
+  allowMultipleTeams: false,
+  registrationInstructions: '',
 };
 
 function isValidImageUrl(url) {
@@ -31,6 +54,7 @@ export default function EventFormModal({
   const [form, setForm] = useState(EMPTY_FORM);
   const [errors, setErrors] = useState({});
   const [submitError, setSubmitError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -46,6 +70,31 @@ export default function EventFormModal({
         organizer: initialEvent.organizer || '',
         capacity: String(initialEvent.capacity ?? 100),
         image: initialEvent.image || '',
+        registrationType: initialEvent.registrationType || 'individual',
+        minTeamSize: String(
+          initialEvent.minTeamSize ??
+            (initialEvent.registrationType === 'individual' ? 1 : 2)
+        ),
+        maxTeamSize: String(
+          initialEvent.maxTeamSize ??
+            (initialEvent.registrationType === 'individual' ? 1 : 4)
+        ),
+        requireTeamName:
+          initialEvent.requireTeamName !== undefined
+            ? Boolean(initialEvent.requireTeamName)
+            : initialEvent.registrationType !== 'individual',
+        requireTeamLeader: true,
+        registrationDeadline:
+          initialEvent.registrationDeadline || initialEvent.date || '',
+        status: initialEvent.status || 'Upcoming',
+        timezone: initialEvent.timezone || 'Asia/Kolkata',
+        requiredFields:
+          Array.isArray(initialEvent.requiredFields) &&
+          initialEvent.requiredFields.length > 0
+            ? initialEvent.requiredFields
+            : DEFAULT_REQUIRED_FIELDS,
+        allowMultipleTeams: Boolean(initialEvent.allowMultipleTeams),
+        registrationInstructions: initialEvent.registrationInstructions || '',
       });
     } else {
       setForm(EMPTY_FORM);
@@ -57,14 +106,46 @@ export default function EventFormModal({
   if (!isOpen) return null;
 
   function handleChange(e) {
-    const { name, value } = e.target;
-    setForm((prev) => ({ ...prev, [name]: value }));
+    const { name, value, type, checked } = e.target;
+    const nextValue = type === 'checkbox' ? checked : value;
+
+    setForm((prev) => {
+      const updated = { ...prev, [name]: nextValue };
+      if (name === 'registrationType') {
+        if (nextValue === 'individual') {
+          updated.minTeamSize = '1';
+          updated.maxTeamSize = '1';
+          updated.requireTeamName = false;
+        } else {
+          if (Number(updated.minTeamSize) < 2) updated.minTeamSize = '2';
+          if (Number(updated.maxTeamSize) < Number(updated.minTeamSize)) {
+            updated.maxTeamSize = '4';
+          }
+          updated.requireTeamName = true;
+        }
+      }
+      return updated;
+    });
+
     if (errors[name]) {
       setErrors((prev) => ({ ...prev, [name]: '' }));
     }
     if (submitError) {
       setSubmitError('');
     }
+  }
+
+  function handleToggleRequiredField(fieldKey) {
+    setForm((prev) => {
+      const exists = prev.requiredFields.includes(fieldKey);
+      const nextFields = exists
+        ? prev.requiredFields.filter((key) => key !== fieldKey)
+        : [...prev.requiredFields, fieldKey];
+      return {
+        ...prev,
+        requiredFields: nextFields.length > 0 ? nextFields : [fieldKey],
+      };
+    });
   }
 
   function validateForm() {
@@ -110,7 +191,31 @@ export default function EventFormModal({
       initialEvent &&
       capacityNum < (initialEvent.registeredCount || 0)
     ) {
-      nextErrors.capacity = `Capacity cannot be less than ${initialEvent.registeredCount} existing registration(s).`;
+      nextErrors.capacity = `Capacity cannot be less than ${initialEvent.registeredCount} existing registered participant(s).`;
+    }
+
+    if (form.registrationType !== 'individual') {
+      const minSize = Number(form.minTeamSize);
+      const maxSize = Number(form.maxTeamSize);
+      if (!Number.isInteger(minSize) || minSize < 2) {
+        nextErrors.minTeamSize = 'Minimum team size must be at least 2.';
+      }
+      if (!Number.isInteger(maxSize) || maxSize < minSize) {
+        nextErrors.maxTeamSize =
+          'Maximum team size must be >= minimum team size.';
+      } else if (Number.isInteger(capacityNum) && maxSize > capacityNum) {
+        nextErrors.maxTeamSize =
+          'Maximum team size cannot exceed total event capacity.';
+      }
+    }
+
+    if (
+      form.registrationDeadline &&
+      form.date &&
+      form.registrationDeadline > form.date
+    ) {
+      nextErrors.registrationDeadline =
+        'Registration deadline cannot be after the event date.';
     }
 
     if (!isValidImageUrl(form.image)) {
@@ -122,17 +227,31 @@ export default function EventFormModal({
     return Object.keys(nextErrors).length === 0;
   }
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault();
-    if (!validateForm()) return;
+    if (!validateForm() || submitting) return;
 
-    const result = onSubmit(form);
-    if (result && !result.success) {
-      setSubmitError(result.message || 'Unable to save event.');
+    setSubmitting(true);
+    setSubmitError('');
+    try {
+      const result = await onSubmit({
+        ...form,
+        minTeamSize:
+          form.registrationType === 'individual' ? 1 : Number(form.minTeamSize),
+        maxTeamSize:
+          form.registrationType === 'individual' ? 1 : Number(form.maxTeamSize),
+        requireTeamLeader: true,
+      });
+      if (result && !result.success) {
+        setSubmitError(result.message || 'Unable to save event.');
+      }
+    } finally {
+      setSubmitting(false);
     }
   }
 
   const isEdit = mode === 'edit';
+  const supportsTeam = form.registrationType !== 'individual';
 
   return (
     <div
@@ -156,8 +275,8 @@ export default function EventFormModal({
               </h2>
               <p className="text-xs text-slate-500">
                 {isEdit
-                  ? 'Update event details and save changes to the campus portal.'
-                  : 'Fill in the event details below to publish a new campus event.'}
+                  ? 'Update event details, capacity, and registration rules.'
+                  : 'Configure event details and participant registration rules.'}
               </p>
             </div>
           </div>
@@ -261,7 +380,7 @@ export default function EventFormModal({
                   htmlFor="evt-capacity"
                   className="mb-1 block text-xs font-semibold text-slate-700"
                 >
-                  Registration Capacity <span className="text-red-500">*</span>
+                  Participant Capacity <span className="text-red-500">*</span>
                 </label>
                 <input
                   id="evt-capacity"
@@ -384,6 +503,247 @@ export default function EventFormModal({
               </div>
             </div>
 
+            {isEdit && (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="evt-status"
+                    className="mb-1 block text-xs font-semibold text-slate-700"
+                  >
+                    Event Status
+                  </label>
+                  <select
+                    id="evt-status"
+                    name="status"
+                    value={form.status || 'Upcoming'}
+                    onChange={handleChange}
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500"
+                  >
+                    <option value="Upcoming">Upcoming</option>
+                    <option value="Open">Open</option>
+                    <option value="Closed">Closed</option>
+                    <option value="Cancelled">Cancelled</option>
+                    <option value="Completed">Completed</option>
+                  </select>
+                </div>
+                <div>
+                  <label
+                    htmlFor="evt-timezone"
+                    className="mb-1 block text-xs font-semibold text-slate-700"
+                  >
+                    Event Timezone
+                  </label>
+                  <select
+                    id="evt-timezone"
+                    name="timezone"
+                    value={form.timezone || 'Asia/Kolkata'}
+                    onChange={handleChange}
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500"
+                  >
+                    <option value="Asia/Kolkata">Asia/Kolkata (IST)</option>
+                    <option value="UTC">UTC</option>
+                    <option value="America/New_York">America/New_York</option>
+                    <option value="Europe/London">Europe/London</option>
+                  </select>
+                </div>
+              </div>
+            )}
+
+            {/* Registration Configuration Section */}
+            <div className="space-y-4 rounded-2xl border border-indigo-100 bg-indigo-50/40 p-4">
+              <div className="flex items-center gap-2">
+                <Settings2 className="h-4 w-4 text-indigo-600" />
+                <h3 className="text-xs font-bold tracking-wide text-indigo-900 uppercase">
+                  Registration Configuration
+                </h3>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="evt-reg-type"
+                    className="mb-1 block text-xs font-semibold text-slate-700"
+                  >
+                    Registration Type
+                  </label>
+                  <select
+                    id="evt-reg-type"
+                    name="registrationType"
+                    value={form.registrationType}
+                    onChange={handleChange}
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                  >
+                    <option value="individual">Individual Only</option>
+                    <option value="team">Team Only</option>
+                    <option value="both">Both (Individual or Team)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="evt-deadline"
+                    className="mb-1 block text-xs font-semibold text-slate-700"
+                  >
+                    Registration Deadline
+                  </label>
+                  <input
+                    id="evt-deadline"
+                    name="registrationDeadline"
+                    type="date"
+                    value={form.registrationDeadline}
+                    onChange={handleChange}
+                    className={`w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm outline-none transition focus:ring-2 ${
+                      errors.registrationDeadline
+                        ? 'border-red-300 focus:border-red-500 focus:ring-red-100'
+                        : 'border-slate-300 focus:border-indigo-500 focus:ring-indigo-100'
+                    }`}
+                  />
+                  {errors.registrationDeadline && (
+                    <p className="mt-1 text-xs text-red-600">
+                      {errors.registrationDeadline}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {supportsTeam && (
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="evt-min-team"
+                      className="mb-1 block text-xs font-semibold text-slate-700"
+                    >
+                      Minimum Team Size (incl. Leader)
+                    </label>
+                    <input
+                      id="evt-min-team"
+                      name="minTeamSize"
+                      type="number"
+                      min={2}
+                      value={form.minTeamSize}
+                      onChange={handleChange}
+                      className={`w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm outline-none transition focus:ring-2 ${
+                        errors.minTeamSize
+                          ? 'border-red-300 focus:border-red-500 focus:ring-red-100'
+                          : 'border-slate-300 focus:border-indigo-500 focus:ring-indigo-100'
+                      }`}
+                    />
+                    {errors.minTeamSize && (
+                      <p className="mt-1 text-xs text-red-600">
+                        {errors.minTeamSize}
+                      </p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="evt-max-team"
+                      className="mb-1 block text-xs font-semibold text-slate-700"
+                    >
+                      Maximum Team Size (incl. Leader)
+                    </label>
+                    <input
+                      id="evt-max-team"
+                      name="maxTeamSize"
+                      type="number"
+                      min={2}
+                      value={form.maxTeamSize}
+                      onChange={handleChange}
+                      className={`w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm outline-none transition focus:ring-2 ${
+                        errors.maxTeamSize
+                          ? 'border-red-300 focus:border-red-500 focus:ring-red-100'
+                          : 'border-slate-300 focus:border-indigo-500 focus:ring-indigo-100'
+                      }`}
+                    />
+                    {errors.maxTeamSize && (
+                      <p className="mt-1 text-xs text-red-600">
+                        {errors.maxTeamSize}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {supportsTeam && (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-medium text-slate-700">
+                    <input
+                      type="checkbox"
+                      name="requireTeamName"
+                      checked={form.requireTeamName}
+                      onChange={handleChange}
+                      className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                    />
+                    Require Team Name
+                  </label>
+
+                  <label className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-medium text-slate-600">
+                    <input
+                      type="checkbox"
+                      checked
+                      readOnly
+                      className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                    />
+                    Require Team Leader (Yes)
+                  </label>
+
+                  <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-medium text-slate-700">
+                    <input
+                      type="checkbox"
+                      name="allowMultipleTeams"
+                      checked={form.allowMultipleTeams}
+                      onChange={handleChange}
+                      className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                    />
+                    Allow Multiple Teams
+                  </label>
+                </div>
+              )}
+
+              <div>
+                <p className="mb-2 text-xs font-semibold text-slate-700">
+                  Required Participant Fields
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {PARTICIPANT_FIELD_OPTIONS.map((field) => {
+                    const isChecked = form.requiredFields.includes(field.key);
+                    return (
+                      <button
+                        key={field.key}
+                        type="button"
+                        onClick={() => handleToggleRequiredField(field.key)}
+                        className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                          isChecked
+                            ? 'bg-indigo-600 text-white shadow-2xs'
+                            : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-100'
+                        }`}
+                      >
+                        {field.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="evt-instructions"
+                  className="mb-1 block text-xs font-semibold text-slate-700"
+                >
+                  Registration Instructions
+                </label>
+                <textarea
+                  id="evt-instructions"
+                  name="registrationInstructions"
+                  rows={2}
+                  value={form.registrationInstructions}
+                  onChange={handleChange}
+                  placeholder="Guidelines shown to participants before confirming registration..."
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                />
+              </div>
+            </div>
+
             <div>
               <label
                 htmlFor="evt-image"
@@ -430,7 +790,11 @@ export default function EventFormModal({
               <div className="mt-3 overflow-hidden rounded-xl border border-slate-200/90 bg-slate-50">
                 <div className="flex items-center justify-between border-b border-slate-200/70 px-3 py-1.5 text-[11px] font-medium text-slate-500">
                   <span>Cover Preview</span>
-                  <span>{form.image.trim() ? 'Custom Image' : `${form.category} Theme`}</span>
+                  <span>
+                    {form.image.trim()
+                      ? 'Custom Image'
+                      : `${form.category} Theme`}
+                  </span>
                 </div>
                 <EventMediaBanner
                   image={form.image}
@@ -453,19 +817,17 @@ export default function EventFormModal({
             </button>
             <button
               type="submit"
-              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-5 py-2 text-sm font-semibold text-white shadow-sm transition-all hover:from-indigo-700 hover:to-violet-700"
+              disabled={submitting}
+              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-5 py-2 text-sm font-semibold text-white shadow-sm transition-all hover:from-indigo-700 hover:to-violet-700 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {isEdit ? (
-                <>
-                  <Save className="h-4 w-4" />
-                  Save Changes
-                </>
+              {submitting ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : isEdit ? (
+                <Save className="h-4 w-4" />
               ) : (
-                <>
-                  <PlusCircle className="h-4 w-4" />
-                  Create Event
-                </>
+                <PlusCircle className="h-4 w-4" />
               )}
+              {submitting ? 'Saving...' : isEdit ? 'Save Changes' : 'Create Event'}
             </button>
           </div>
         </form>

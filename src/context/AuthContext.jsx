@@ -1,64 +1,162 @@
-import { createContext, useContext, useState } from 'react';
-import { DEMO_USERS } from '../data/initialData';
 import {
-  clearStoredUser,
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+} from 'react';
+import apiClient, { unwrapResponse } from '../services/api';
+import {
+  clearStoredSession,
+  getStoredToken,
   getStoredUser,
-  initializeStorage,
-  setStoredUser,
+  setStoredSession,
 } from '../services/storage';
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
-  // Initialize application sample data and restore any active session from localStorage
   const [user, setUser] = useState(() => {
-    initializeStorage();
-    return getStoredUser();
+    const token = getStoredToken();
+    return token ? getStoredUser() : null;
   });
+  const [loading, setLoading] = useState(() => Boolean(getStoredToken()));
 
-  function login(email, password) {
-    const normalizedEmail = email.trim().toLowerCase();
+  const logout = useCallback(() => {
+    clearStoredSession();
+    setUser(null);
+  }, []);
 
-    const matchedUser = DEMO_USERS.find(
-      (account) =>
-        account.email.toLowerCase() === normalizedEmail &&
-        account.password === password
-    );
-
-    if (!matchedUser) {
-      return {
-        success: false,
-        message: 'Invalid email or password. Please use one of the demo accounts.',
-      };
+  const refreshProfile = useCallback(async () => {
+    const token = getStoredToken();
+    if (!token) {
+      setUser(null);
+      setLoading(false);
+      return null;
     }
 
-    // Store a sanitized user profile without the password
-    const sessionUser = {
-      id: matchedUser.id,
-      name: matchedUser.name,
-      email: matchedUser.email,
-      role: matchedUser.role,
-      department: matchedUser.department,
-      year: matchedUser.year || null,
-      title: matchedUser.title || null,
+    try {
+      const response = await apiClient.get('/auth/me');
+      const data = unwrapResponse(response);
+      const profile = data?.user || null;
+      if (profile) {
+        setStoredSession(token, profile);
+        setUser(profile);
+      } else {
+        clearStoredSession();
+        setUser(null);
+      }
+      return profile;
+    } catch {
+      clearStoredSession();
+      setUser(null);
+      return null;
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (getStoredToken()) {
+      refreshProfile();
+    }
+
+    const handleUnauthorized = () => {
+      clearStoredSession();
+      setUser(null);
+      setLoading(false);
     };
 
-    setStoredUser(sessionUser);
-    setUser(sessionUser);
+    window.addEventListener('eventify:unauthorized', handleUnauthorized);
+    return () => {
+      window.removeEventListener('eventify:unauthorized', handleUnauthorized);
+    };
+  }, [refreshProfile]);
 
-    return { success: true, user: sessionUser };
+  async function login(email, password) {
+    try {
+      const response = await apiClient.post('/auth/login', {
+        email: String(email || '').trim().toLowerCase(),
+        password,
+      });
+      const data = unwrapResponse(response);
+      const token = data?.token;
+      const sessionUser = data?.user;
+
+      if (!token || !sessionUser) {
+        return {
+          success: false,
+          message: 'Unexpected response from authentication server.',
+        };
+      }
+
+      setStoredSession(token, sessionUser);
+      setUser(sessionUser);
+      return { success: true, user: sessionUser };
+    } catch (err) {
+      return {
+        success: false,
+        message:
+          err.message ||
+          'Invalid email or password. Please check your credentials.',
+      };
+    }
   }
 
-  function logout() {
-    clearStoredUser();
-    setUser(null);
+  async function register(payload) {
+    try {
+      const response = await apiClient.post('/auth/register', payload);
+      const data = unwrapResponse(response);
+      const token = data?.token;
+      const sessionUser = data?.user;
+
+      if (!token || !sessionUser) {
+        return {
+          success: false,
+          message: 'Unexpected response from registration server.',
+        };
+      }
+
+      setStoredSession(token, sessionUser);
+      setUser(sessionUser);
+      return { success: true, user: sessionUser };
+    } catch (err) {
+      return {
+        success: false,
+        message: err.message || 'Unable to create account.',
+        errors: err.errors || null,
+      };
+    }
+  }
+
+  async function updateProfile(payload) {
+    try {
+      const response = await apiClient.patch('/auth/profile', payload);
+      const data = unwrapResponse(response);
+      const updatedUser = data?.user;
+      if (updatedUser) {
+        const token = getStoredToken();
+        setStoredSession(token, updatedUser);
+        setUser(updatedUser);
+      }
+      return { success: true, user: updatedUser };
+    } catch (err) {
+      return {
+        success: false,
+        message: err.message || 'Unable to update profile.',
+      };
+    }
   }
 
   const value = {
     user,
+    loading,
     isAuthenticated: Boolean(user),
     login,
+    register,
     logout,
+    refreshProfile,
+    updateProfile,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

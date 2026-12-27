@@ -59,3 +59,34 @@
     animation: none;
   }
 }
+
+@media print {
+  body {
+    background: #ffffff !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  body.printing-pass * {
+    visibility: hidden;
+  }
+
+  body.printing-pass #printable-event-pass,
+  body.printing-pass #printable-event-pass * {
+    visibility: visible;
+  }
+
+  body.printing-pass #printable-event-pass {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    padding: 16px;
+    background: #ffffff;
+    box-shadow: none !important;
+  }
+
+  body.printing-pass .no-print {
+    display: none !important;
+  }
+}

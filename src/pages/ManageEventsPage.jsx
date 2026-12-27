@@ -1,7 +1,7 @@
 import { PlusCircle } from 'lucide-react';
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import EventCard from '../components/EventCard';
-import { addEvent, deleteEvent, getEvents } from '../services/storage';
+import { createEvent, getAllEvents, removeEvent } from '../services/eventService';
 
 const INITIAL_FORM = {
   title: '',
@@ -15,24 +15,42 @@ const INITIAL_FORM = {
 };
 
 export default function ManageEventsPage() {
-  const [events, setEvents] = useState(() => getEvents());
+  const [events, setEvents] = useState([]);
   const [form, setForm] = useState(INITIAL_FORM);
+
+  const loadEvents = useCallback(async () => {
+    try {
+      const list = await getAllEvents();
+      setEvents(list);
+    } catch {
+      // Ignore error
+    }
+  }, []);
+
+  useEffect(() => {
+    const id = setTimeout(loadEvents, 0);
+    return () => clearTimeout(id);
+  }, [loadEvents]);
 
   function handleChange(e) {
     const { name, value } = e.target;
     setForm((prev) => ({ ...prev, [name]: value }));
   }
 
-  function handleCreate(e) {
+  async function handleCreate(e) {
     e.preventDefault();
-    addEvent(form);
-    setEvents(getEvents());
-    setForm(INITIAL_FORM);
+    const res = await createEvent(form);
+    if (res.success) {
+      await loadEvents();
+      setForm(INITIAL_FORM);
+    }
   }
 
-  function handleDelete(eventId) {
-    const updated = deleteEvent(eventId);
-    setEvents(updated);
+  async function handleDelete(eventId) {
+    const res = await removeEvent(eventId);
+    if (res.success) {
+      await loadEvents();
+    }
   }
 
   return (

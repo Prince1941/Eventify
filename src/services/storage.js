@@ -1,210 +1,216 @@
-import { INITIAL_EVENTS, INITIAL_REGISTRATIONS } from '../data/initialData';
+import { DEFAULT_REQUIRED_FIELDS } from '../data/initialData';
 
-const STORAGE_KEYS = {
+export const STORAGE_KEYS = {
   AUTH_USER: 'eventify_auth_user',
+  AUTH_TOKEN: 'eventify_token',
   EVENTS: 'eventify_events',
   REGISTRATIONS: 'eventify_registrations',
   INITIALIZED: 'eventify_initialized',
+  MIGRATED: 'eventify_mongo_migrated_v1',
 };
+
+const ACTIVE_STATUSES = new Set(['pending', 'approved']);
+const VALID_STATUSES = new Set(['pending', 'approved', 'rejected', 'cancelled']);
 
 function safeRead(key, fallback) {
   try {
     const raw = localStorage.getItem(key);
     return raw ? JSON.parse(raw) : fallback;
-  } catch (error) {
-    console.error(`Failed to read "${key}" from localStorage:`, error);
+  } catch {
     return fallback;
   }
 }
 
-function safeWrite(key, value) {
+export function normalizeEventConfig(event = {}) {
+  const registrationType = ['individual', 'team', 'both'].includes(
+    event.registrationType
+  )
+    ? event.registrationType
+    : 'individual';
+
+  const rawMin = Number(event.minTeamSize);
+  const rawMax = Number(event.maxTeamSize);
+  const minTeamSize =
+    registrationType === 'individual'
+      ? 1
+      : Number.isFinite(rawMin) && rawMin >= 2
+        ? rawMin
+        : 2;
+  const maxTeamSize =
+    registrationType === 'individual'
+      ? 1
+      : Number.isFinite(rawMax) && rawMax >= minTeamSize
+        ? rawMax
+        : Math.max(minTeamSize, 4);
+
+  return {
+    ...event,
+    capacity: Number(event.capacity) || 50,
+    registeredCount: Math.max(0, Number(event.registeredCount) || 0),
+    status: event.status || 'Open',
+    registrationType,
+    minTeamSize,
+    maxTeamSize,
+    requireTeamName:
+      event.requireTeamName !== undefined
+        ? Boolean(event.requireTeamName)
+        : registrationType !== 'individual',
+    requireTeamLeader: true,
+    registrationDeadline: event.registrationDeadline || event.date || '',
+    requiredFields:
+      Array.isArray(event.requiredFields) && event.requiredFields.length > 0
+        ? event.requiredFields
+        : DEFAULT_REQUIRED_FIELDS,
+    allowMultipleTeams: Boolean(event.allowMultipleTeams),
+    registrationInstructions: event.registrationInstructions || '',
+  };
+}
+
+export function normalizeRegistrationStatus(status) {
+  const normalized = String(status || 'pending').trim().toLowerCase();
+  if (normalized === 'confirmed') return 'approved';
+  return VALID_STATUSES.has(normalized) ? normalized : 'pending';
+}
+
+export function isActiveRegistrationStatus(status) {
+  return ACTIVE_STATUSES.has(normalizeRegistrationStatus(status));
+}
+
+export function getParticipantCount(registration) {
+  if (!registration) return 0;
+  if (Number.isFinite(Number(registration.participantCount)) && Number(registration.participantCount) > 0) {
+    return Number(registration.participantCount);
+  }
+  if (registration.registrationType === 'team') {
+    const membersCount = Array.isArray(registration.members)
+      ? registration.members.length
+      : 0;
+    return 1 + membersCount;
+  }
+  return 1;
+}
+
+export function getAllParticipantsFromRegistration(registration) {
+  if (!registration) return [];
+  if (registration.registrationType === 'team') {
+    const list = [];
+    if (registration.teamLeader) list.push(registration.teamLeader);
+    if (Array.isArray(registration.members)) {
+      list.push(...registration.members);
+    }
+    return list;
+  }
+  return registration.participant ? [registration.participant] : [];
+}
+
+export function getPrimaryParticipant(registration) {
+  if (!registration) {
+    return {
+      name: '',
+      email: '',
+      phone: '',
+      usn: '',
+      department: '',
+      academicYear: '',
+      college: '',
+    };
+  }
+  if (registration.registrationType === 'team') {
+    return (
+      registration.teamLeader || {
+        name: registration.studentName || '',
+        email: registration.studentEmail || '',
+        phone: '',
+        usn: '',
+        department: '',
+        academicYear: '',
+        college: '',
+      }
+    );
+  }
+  return (
+    registration.participant || {
+      name: registration.studentName || '',
+      email: registration.studentEmail || '',
+      phone: '',
+      usn: '',
+      department: '',
+      academicYear: '',
+      college: '',
+    }
+  );
+}
+
+/**
+ * Inspect existing localStorage data without removing or mutating it.
+ */
+export function getLegacyStorageData() {
+  const events = safeRead(STORAGE_KEYS.EVENTS, []);
+  const registrations = safeRead(STORAGE_KEYS.REGISTRATIONS, []);
+  return {
+    events: Array.isArray(events) ? events : [],
+    registrations: Array.isArray(registrations) ? registrations : [],
+  };
+}
+
+export function hasUnmigratedLegacyData() {
   try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch (error) {
-    console.error(`Failed to write "${key}" to localStorage:`, error);
+    if (localStorage.getItem(STORAGE_KEYS.MIGRATED) === 'true') {
+      return false;
+    }
+    const { events, registrations } = getLegacyStorageData();
+    return events.length > 0 || registrations.length > 0;
+  } catch {
+    return false;
   }
 }
 
-// Seed initial events and registrations once on first app launch
-export function initializeStorage() {
-  const isInitialized = localStorage.getItem(STORAGE_KEYS.INITIALIZED);
-  if (!isInitialized) {
-    safeWrite(STORAGE_KEYS.EVENTS, INITIAL_EVENTS);
-    safeWrite(STORAGE_KEYS.REGISTRATIONS, INITIAL_REGISTRATIONS);
-    localStorage.setItem(STORAGE_KEYS.INITIALIZED, 'true');
+export function markLegacyMigrated() {
+  try {
+    localStorage.setItem(STORAGE_KEYS.MIGRATED, 'true');
+  } catch {
+    // Ignore storage errors
   }
 }
 
-// Authentication storage helpers
+export function clearLegacyMigratedFlag() {
+  try {
+    localStorage.removeItem(STORAGE_KEYS.MIGRATED);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function getStoredToken() {
+  try {
+    return localStorage.getItem(STORAGE_KEYS.AUTH_TOKEN);
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredSession(token, user) {
+  try {
+    if (token) {
+      localStorage.setItem(STORAGE_KEYS.AUTH_TOKEN, token);
+    }
+    if (user) {
+      localStorage.setItem(STORAGE_KEYS.AUTH_USER, JSON.stringify(user));
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export function getStoredUser() {
   return safeRead(STORAGE_KEYS.AUTH_USER, null);
 }
 
-export function setStoredUser(user) {
-  safeWrite(STORAGE_KEYS.AUTH_USER, user);
-}
-
-export function clearStoredUser() {
-  localStorage.removeItem(STORAGE_KEYS.AUTH_USER);
-}
-
-// Event CRUD helpers
-export function getEvents() {
-  initializeStorage();
-  return safeRead(STORAGE_KEYS.EVENTS, INITIAL_EVENTS);
-}
-
-export function saveEvents(events) {
-  safeWrite(STORAGE_KEYS.EVENTS, events);
-}
-
-export function addEvent(newEvent) {
-  const events = getEvents();
-  const created = {
-    ...newEvent,
-    id: `evt-${Date.now()}`,
-    registeredCount: Number(newEvent.registeredCount) || 0,
-    capacity: Number(newEvent.capacity) || 50,
-    status: newEvent.status || 'Upcoming',
-  };
-  const updated = [created, ...events];
-  saveEvents(updated);
-  return created;
-}
-
-export function deleteEvent(eventId) {
-  const events = getEvents().filter((event) => event.id !== eventId);
-  saveEvents(events);
-
-  const registrations = getRegistrations().filter((reg) => reg.eventId !== eventId);
-  safeWrite(STORAGE_KEYS.REGISTRATIONS, registrations);
-  return events;
-}
-
-// Student registration helpers
-export function getRegistrations() {
-  initializeStorage();
-  return safeRead(STORAGE_KEYS.REGISTRATIONS, []);
-}
-
-export function getUserRegistrations(userEmail) {
-  if (!userEmail) return [];
-  const normalized = userEmail.trim().toLowerCase();
-  return getRegistrations().filter(
-    (reg) =>
-      reg.status !== 'Cancelled' &&
-      (reg.studentEmail || reg.userEmail || '').toLowerCase() === normalized
-  );
-}
-
-export function registerForEvent(eventId, studentOrEmail) {
-  const isObject =
-    studentOrEmail !== null && typeof studentOrEmail === 'object';
-  const studentEmail = (
-    isObject ? studentOrEmail.email : studentOrEmail || ''
-  ).trim();
-  const normalizedEmail = studentEmail.toLowerCase();
-
-  if (!normalizedEmail) {
-    return { success: false, message: 'Student email is required.' };
+export function clearStoredSession() {
+  try {
+    localStorage.removeItem(STORAGE_KEYS.AUTH_TOKEN);
+    localStorage.removeItem(STORAGE_KEYS.AUTH_USER);
+  } catch {
+    // Ignore storage errors
   }
-
-  const registrations = getRegistrations();
-  const alreadyRegistered = registrations.some(
-    (reg) =>
-      reg.eventId === eventId &&
-      reg.status !== 'Cancelled' &&
-      (reg.studentEmail || reg.userEmail || '').toLowerCase() ===
-        normalizedEmail
-  );
-
-  if (alreadyRegistered) {
-    return { success: false, message: 'You are already registered for this event.' };
-  }
-
-  const events = getEvents();
-  const targetEvent = events.find((event) => event.id === eventId);
-  if (!targetEvent) {
-    return { success: false, message: 'Event not found.' };
-  }
-
-  if (
-    targetEvent.status === 'Closed' ||
-    targetEvent.status === 'Cancelled' ||
-    targetEvent.status === 'Completed'
-  ) {
-    return {
-      success: false,
-      message: 'Registration is currently closed for this event.',
-    };
-  }
-
-  if ((Number(targetEvent.registeredCount) || 0) >= (Number(targetEvent.capacity) || 0)) {
-    return { success: false, message: 'This event has reached full capacity.' };
-  }
-
-  const newRegistration = {
-    id: `reg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    eventId,
-    studentId: isObject ? studentOrEmail.id || null : null,
-    studentName: isObject ? studentOrEmail.name || studentEmail : studentEmail,
-    studentEmail,
-    userEmail: studentEmail,
-    registeredAt: new Date().toISOString(),
-  };
-
-  safeWrite(STORAGE_KEYS.REGISTRATIONS, [...registrations, newRegistration]);
-
-  const updatedEvents = events.map((event) =>
-    event.id === eventId
-      ? { ...event, registeredCount: (Number(event.registeredCount) || 0) + 1 }
-      : event
-  );
-  saveEvents(updatedEvents);
-
-  return { success: true, registration: newRegistration };
-}
-
-export function cancelRegistration(eventId, userEmail) {
-  const normalizedEmail = (userEmail || '').trim().toLowerCase();
-  const registrations = getRegistrations();
-  const exists = registrations.some(
-    (reg) =>
-      reg.eventId === eventId &&
-      reg.status !== 'Cancelled' &&
-      (reg.studentEmail || reg.userEmail || '').toLowerCase() ===
-        normalizedEmail
-  );
-
-  if (!exists) {
-    return { success: false, message: 'Registration not found.' };
-  }
-
-  const remaining = registrations.filter(
-    (reg) =>
-      !(
-        reg.eventId === eventId &&
-        (reg.studentEmail || reg.userEmail || '').toLowerCase() ===
-          normalizedEmail
-      )
-  );
-  safeWrite(STORAGE_KEYS.REGISTRATIONS, remaining);
-
-  const updatedEvents = getEvents().map((event) =>
-    event.id === eventId
-      ? {
-          ...event,
-          registeredCount: Math.max(0, (Number(event.registeredCount) || 0) - 1),
-        }
-      : event
-  );
-  saveEvents(updatedEvents);
-
-  return { success: true };
-}
-
-export function resetDemoData() {
-  safeWrite(STORAGE_KEYS.EVENTS, INITIAL_EVENTS);
-  safeWrite(STORAGE_KEYS.REGISTRATIONS, INITIAL_REGISTRATIONS);
-  localStorage.setItem(STORAGE_KEYS.INITIALIZED, 'true');
 }

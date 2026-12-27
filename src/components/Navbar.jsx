@@ -1,25 +1,111 @@
 import {
+  ArrowRight,
+  Bell,
   CalendarDays,
+  CheckCheck,
   LogOut,
+  Mail,
   Menu,
   ShieldCheck,
   UserCheck,
   X,
 } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import {
+  getMyNotifications,
+  markAllNotificationsRead,
+  markNotificationRead,
+} from '../services/eventService';
 
 export default function Navbar({ isSidebarOpen = false, onToggleSidebar }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
 
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [notifications, setNotifications] = useState([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const dropdownRef = useRef(null);
+
+  const loadNotifications = useCallback(async () => {
+    if (!user) return;
+    try {
+      const data = await getMyNotifications({ page: 1, limit: 8 });
+      setNotifications(Array.isArray(data.notifications) ? data.notifications : []);
+      setUnreadCount(Number(data.unreadCount) || 0);
+    } catch {
+      // Silently ignore polling errors
+    }
+  }, [user]);
+
+  useEffect(() => {
+    if (!user) return undefined;
+    const timer = setTimeout(() => {
+      loadNotifications();
+    }, 0);
+    const interval = setInterval(loadNotifications, 25000);
+    return () => {
+      clearTimeout(timer);
+      clearInterval(interval);
+    };
+  }, [user, loadNotifications]);
+
+  useEffect(() => {
+    function handleClickOutside(event) {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
+        setNotificationsOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
   if (!user) return null;
 
   const isAdmin = user.role === 'admin';
+  const homePath = isAdmin
+    ? '/admin'
+    : user.role === 'organizer'
+      ? '/admin/scanner'
+      : '/student';
 
   function handleLogout() {
     logout();
     navigate('/login', { replace: true });
+  }
+
+  async function handleNotificationClick(notification) {
+    if (!notification.read) {
+      try {
+        await markNotificationRead(notification.id || notification._id);
+        setNotifications((prev) =>
+          prev.map((n) =>
+            (n.id || n._id) === (notification.id || notification._id)
+              ? { ...n, read: true }
+              : n
+          )
+        );
+        setUnreadCount((c) => Math.max(0, c - 1));
+      } catch {
+        // Ignore error
+      }
+    }
+
+    if (notification.actionUrl) {
+      setNotificationsOpen(false);
+      navigate(notification.actionUrl);
+    }
+  }
+
+  async function handleMarkAllRead() {
+    try {
+      await markAllNotificationsRead();
+      setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+      setUnreadCount(0);
+    } catch {
+      // Ignore error
+    }
   }
 
   return (
@@ -42,7 +128,7 @@ export default function Navbar({ isSidebarOpen = false, onToggleSidebar }) {
           )}
 
           <Link
-            to={isAdmin ? '/admin' : '/student'}
+            to={homePath}
             className="group flex items-center gap-2.5 text-slate-900"
           >
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm transition-transform duration-200 group-hover:scale-105">
@@ -59,7 +145,112 @@ export default function Navbar({ isSidebarOpen = false, onToggleSidebar }) {
           </Link>
         </div>
 
-        <div className="flex items-center gap-2.5 sm:gap-3">
+        <div className="flex items-center gap-2 sm:gap-3">
+          <div className="relative" ref={dropdownRef}>
+            <button
+              type="button"
+              onClick={() => {
+                const next = !notificationsOpen;
+                setNotificationsOpen(next);
+                if (next) loadNotifications();
+              }}
+              aria-label="Notifications"
+              className="relative inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 hover:text-indigo-600"
+            >
+              <Bell className="h-4 w-4" />
+              {unreadCount > 0 && (
+                <span className="absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white">
+                  {unreadCount > 9 ? '9+' : unreadCount}
+                </span>
+              )}
+            </button>
+
+            {notificationsOpen && (
+              <div className="fixed inset-x-3 top-18 z-50 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 sm:mt-2 sm:w-96">
+                <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+                  <div>
+                    <h3 className="text-sm font-semibold text-slate-900">
+                      Notifications
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      {unreadCount} unread update(s)
+                    </p>
+                  </div>
+                  {unreadCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleMarkAllRead}
+                      className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-indigo-600 transition hover:bg-indigo-50"
+                    >
+                      <CheckCheck className="h-3.5 w-3.5" />
+                      Mark all read
+                    </button>
+                  )}
+                </div>
+
+                <div className="max-h-80 divide-y divide-slate-100 overflow-y-auto">
+                  {notifications.length === 0 ? (
+                    <div className="px-4 py-8 text-center text-xs text-slate-500">
+                      No notifications yet. Activity updates will appear here.
+                    </div>
+                  ) : (
+                    notifications.map((n) => (
+                      <button
+                        key={n.id || n._id}
+                        type="button"
+                        onClick={() => handleNotificationClick(n)}
+                        className={`block w-full px-4 py-3 text-left transition hover:bg-slate-50 ${
+                          n.read ? 'bg-white' : 'bg-indigo-50/40'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="text-xs font-semibold text-slate-900">
+                            {n.title}
+                          </p>
+                          {!n.read && (
+                            <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-indigo-600" />
+                          )}
+                        </div>
+                        <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                          {n.message}
+                        </p>
+                        <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px] text-slate-400">
+                          <span>
+                            {n.createdAt
+                              ? new Date(n.createdAt).toLocaleString()
+                              : ''}
+                          </span>
+                          <div className="flex items-center gap-2">
+                            {n.emailDelivery?.status === 'sent' && (
+                              <span className="inline-flex items-center gap-0.5 text-emerald-600">
+                                <Mail className="h-2.5 w-2.5" />
+                                Emailed
+                              </span>
+                            )}
+                            {n.actionUrl && (
+                              <span className="font-semibold text-indigo-600">
+                                Open →
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </button>
+                    ))
+                  )}
+                </div>
+
+                <Link
+                  to="/notifications"
+                  onClick={() => setNotificationsOpen(false)}
+                  className="flex items-center justify-center gap-1.5 border-t border-slate-100 bg-slate-50/80 px-4 py-2.5 text-xs font-semibold text-indigo-600 transition hover:bg-indigo-50"
+                >
+                  Open Notification Center &amp; Preferences
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
+            )}
+          </div>
+
           <div className="flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50/90 px-2.5 py-1 sm:px-3 sm:py-1.5">
             {isAdmin ? (
               <ShieldCheck className="h-4 w-4 shrink-0 text-amber-600" />
