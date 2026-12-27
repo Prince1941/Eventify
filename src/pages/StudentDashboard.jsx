@@ -178,13 +178,21 @@ export default function StudentDashboard() {
           </p>
         </div>
 
-        <Link
-          to="/events"
-          className="inline-flex items-center gap-2 self-start rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition-all duration-200 hover:bg-indigo-700"
-        >
-          <Sparkles className="h-4 w-4" />
-          Browse All Events
-        </Link>
+        <div className="flex flex-wrap gap-2.5">
+          <Link
+            to="/assistant"
+            className="inline-flex items-center gap-2 self-start rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-sm font-semibold text-indigo-700 shadow-xs transition-all duration-200 hover:bg-indigo-100"
+          >
+            Ask Eventify Assistant
+          </Link>
+          <Link
+            to="/events"
+            className="inline-flex items-center gap-2 self-start rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition-all duration-200 hover:bg-indigo-700"
+          >
+            <Sparkles className="h-4 w-4" />
+            Browse All Events
+          </Link>
+        </div>
       </div>
 
       {loadError && (
@@ -217,6 +225,45 @@ export default function StudentDashboard() {
           variant="amber"
         />
       </div>
+
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <Link
+          to="/student/leaderboard"
+          className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs transition hover:border-indigo-200 hover:shadow-sm"
+        >
+          <p className="text-xs font-semibold text-indigo-600">Engagement</p>
+          <p className="mt-1 text-base font-bold text-slate-900">
+            Student Leaderboard →
+          </p>
+          <p className="mt-0.5 text-xs text-slate-500">
+            View campus rankings, points history &amp; privacy settings.
+          </p>
+        </Link>
+        <Link
+          to="/student/badges"
+          className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs transition hover:border-indigo-200 hover:shadow-sm"
+        >
+          <p className="text-xs font-semibold text-amber-600">Milestones</p>
+          <p className="mt-1 text-base font-bold text-slate-900">
+            Achievement Badges →
+          </p>
+          <p className="mt-0.5 text-xs text-slate-500">
+            Inspect earned badges and locked unlock requirements.
+          </p>
+        </Link>
+        <Link
+          to="/student/volunteers"
+          className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs transition hover:border-indigo-200 hover:shadow-sm"
+        >
+          <p className="text-xs font-semibold text-emerald-600">Campus Service</p>
+          <p className="mt-1 text-base font-bold text-slate-900">
+            Volunteer Portal →
+          </p>
+          <p className="mt-0.5 text-xs text-slate-500">
+            Apply for roles, manage shifts, hours &amp; volunteer certificates.
+          </p>
+        </Link>
+      </section>
 
       <section>
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">

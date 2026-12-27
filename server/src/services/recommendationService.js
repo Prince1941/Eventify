@@ -7,6 +7,7 @@ import { RecommendationLog } from '../models/RecommendationLog.js';
 import { RecommendationMetric } from '../models/RecommendationMetric.js';
 import { Registration } from '../models/Registration.js';
 import { User } from '../models/User.js';
+import { WishlistItem } from '../models/WishlistItem.js';
 import { findEventByIdOrLegacy } from './eventService.js';
 
 let customLlmClient = null;
@@ -616,9 +617,18 @@ export async function toggleSavedEvent(studentUser, eventIdParam) {
   if (existingIdx >= 0) {
     user.savedEventIds.splice(existingIdx, 1);
     saved = false;
+    await WishlistItem.findOneAndDelete({
+      userId: studentUser._id,
+      eventId: event._id,
+    });
   } else {
     user.savedEventIds.push(event._id);
     saved = true;
+    await WishlistItem.updateOne(
+      { userId: studentUser._id, eventId: event._id },
+      { $setOnInsert: { userId: studentUser._id, eventId: event._id } },
+      { upsert: true }
+    );
     await RecommendationMetric.findOneAndUpdate(
       { category: event.category || 'Technical' },
       { $inc: { wishlistSaves: 1 } },

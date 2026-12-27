@@ -61,6 +61,8 @@ const teamRequestSchema = new mongoose.Schema(
     toJSON: {
       transform: (_, ret) => {
         ret.id = ret._id.toString();
+        ret.userId = ret.userId?.toString();
+        ret.eventId = ret.eventId?.toString();
         delete ret.__v;
         return ret;
       },

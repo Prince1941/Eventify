@@ -7,12 +7,14 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Clock,
+  Download,
   Heart,
   Info,
   Loader2,
   MapPin,
   MessageSquarePlus,
   ShieldCheck,
+  Star,
   Ticket,
   Trash2,
   Users,
@@ -25,13 +27,18 @@ import RegistrationModal from '../components/RegistrationModal';
 import Toast from '../components/Toast';
 import { useAuth } from '../context/AuthContext';
 import {
+  acceptWaitlistOffer,
   cancelStudentRegistration,
   createEventTeamRequest,
+  declineWaitlistEntry,
   deleteTeamRequest,
+  downloadEventIcs,
   getAvailableSeats,
   getEventById,
+  getEventFeedbackSummary,
   getEventTeamRequests,
   getMyRegistrations,
+  getMyWaitlist,
   toggleEventWishlist,
   trackCategoryExploration,
 } from '../services/eventService';
@@ -53,7 +60,10 @@ export default function EventDetails() {
 
   const [event, setEvent] = useState(null);
   const [registration, setRegistration] = useState(null);
+  const [waitlistEntry, setWaitlistEntry] = useState(null);
+  const [feedbackSummary, setFeedbackSummary] = useState(null);
   const [teamRequests, setTeamRequests] = useState([]);
+  const [isWaitlistModalOpen, setIsWaitlistModalOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [isRegisterModalOpen, setIsRegisterModalOpen] = useState(false);
   const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
@@ -66,12 +76,16 @@ export default function EventDetails() {
 
   const syncState = useCallback(async () => {
     try {
-      const [evt, myRegs, requests] = await Promise.all([
+      const [evt, myRegs, requests, myWait, fbSum] = await Promise.all([
         getEventById(eventId).catch(() => null),
         user?.role === 'student'
           ? getMyRegistrations(false).catch(() => [])
           : Promise.resolve([]),
         user ? getEventTeamRequests(eventId).catch(() => []) : Promise.resolve([]),
+        user?.role === 'student'
+          ? getMyWaitlist().catch(() => [])
+          : Promise.resolve([]),
+        getEventFeedbackSummary(eventId).catch(() => null),
       ]);
       setEvent(evt);
       setRegistration(
@@ -79,6 +93,15 @@ export default function EventDetails() {
           ? myRegs.find((r) => r.eventId === evt.id) || null
           : null
       );
+      setWaitlistEntry(
+        evt
+          ? myWait.find(
+              (w) =>
+                w.eventId === evt.id && ['waiting', 'offered'].includes(w.status)
+            ) || null
+          : null
+      );
+      setFeedbackSummary(fbSum);
       setTeamRequests(Array.isArray(requests) ? requests : []);
       if (evt && user?.role === 'student') {
         const savedIds = Array.isArray(user?.savedEventIds)
@@ -564,15 +587,77 @@ export default function EventDetails() {
                     Registration Closed
                   </button>
                 ) : isFull ? (
-                  <button
-                    type="button"
-                    disabled
-                    className="w-full cursor-not-allowed rounded-xl bg-slate-100 px-4 py-2.5 text-sm font-semibold text-slate-400"
-                  >
-                    {availableSeats === 0
-                      ? 'Event Full'
-                      : 'Insufficient Seats for Team'}
-                  </button>
+                  waitlistEntry ? (
+                    <div className="space-y-2.5 rounded-xl border border-indigo-200 bg-indigo-50/70 p-3.5 text-xs text-indigo-950">
+                      <p className="font-bold">
+                        {waitlistEntry.status === 'offered'
+                          ? 'Seat Offer Available!'
+                          : `On Waitlist — Queue Position #${waitlistEntry.position || 1}`}
+                      </p>
+                      <p className="text-indigo-800">
+                        Code: <code>{waitlistEntry.waitlistCode}</code> •{' '}
+                        {waitlistEntry.participantCount} participant(s)
+                        {waitlistEntry.offerExpiresAt &&
+                        waitlistEntry.status === 'offered'
+                          ? ` • Expires ${new Date(waitlistEntry.offerExpiresAt).toLocaleString()}`
+                          : ''}
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        {waitlistEntry.status === 'offered' && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                await acceptWaitlistOffer(waitlistEntry.id);
+                                await syncState();
+                                setToast({
+                                  type: 'success',
+                                  title: 'Offer Accepted',
+                                  message:
+                                    'Registration created from your waitlist offer.',
+                                });
+                              } catch (err) {
+                                setToast({
+                                  type: 'error',
+                                  title: 'Offer Failed',
+                                  message: err.message,
+                                });
+                              }
+                            }}
+                            className="flex-1 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+                          >
+                            Accept Seat Offer
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await declineWaitlistEntry(waitlistEntry.id);
+                            await syncState();
+                            setToast({
+                              type: 'info',
+                              title: 'Waitlist Updated',
+                              message: 'Removed from waitlist.',
+                            });
+                          }}
+                          className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                        >
+                          {waitlistEntry.status === 'offered'
+                            ? 'Decline'
+                            : 'Leave'}
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setIsWaitlistModalOpen(true)}
+                      className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-amber-600"
+                    >
+                      <Ticket className="h-4 w-4" />
+                      Event Full — Join Waitlist
+                    </button>
+                  )
                 ) : (
                   <button
                     type="button"
@@ -585,6 +670,43 @@ export default function EventDetails() {
                 )}
               </div>
             ) : null}
+
+            <button
+              type="button"
+              onClick={() =>
+                downloadEventIcs(
+                  event.id,
+                  event.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')
+                )
+              }
+              className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
+            >
+              <Download className="h-3.5 w-3.5 text-indigo-600" />
+              Add Event to Calendar (.ics)
+            </button>
+
+            {feedbackSummary && (
+              <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-slate-800">
+                    Attendee Ratings
+                  </span>
+                  <span className="inline-flex items-center gap-1 font-bold text-amber-600">
+                    <Star className="h-3.5 w-3.5 fill-amber-400" />
+                    {feedbackSummary.averageRating || '—'} (
+                    {feedbackSummary.totalReviews})
+                  </span>
+                </div>
+                {isStudent && (
+                  <Link
+                    to="/student/feedback"
+                    className="mt-1.5 inline-block font-semibold text-indigo-600 hover:underline"
+                  >
+                    Rate Attended Events →
+                  </Link>
+                )}
+              </div>
+            )}
           </div>
         </aside>
       </div>
@@ -675,7 +797,9 @@ export default function EventDetails() {
               {teamRequests.map((reqItem) => {
                 const canDelete =
                   user?.role === 'admin' ||
-                  reqItem.authorEmail === user?.email?.toLowerCase();
+                  reqItem.userId === user?.id ||
+                  (reqItem.authorEmail &&
+                    reqItem.authorEmail === user?.email?.toLowerCase());
                 return (
                   <div
                     key={reqItem.id}
@@ -692,8 +816,8 @@ export default function EventDetails() {
                           {reqItem.authorName}
                         </p>
                         <p className="text-xs text-slate-500">
-                          {reqItem.authorEmail}
-                          {reqItem.department ? ` • ${reqItem.department}` : ''}
+                          {reqItem.department || 'Campus Student'}
+                          {reqItem.academicYear ? ` • ${reqItem.academicYear}` : ''}
                         </p>
                       </div>
                       {canDelete && (
@@ -731,16 +855,23 @@ export default function EventDetails() {
       )}
 
       <RegistrationModal
-        isOpen={isRegisterModalOpen}
+        isOpen={isRegisterModalOpen || isWaitlistModalOpen}
+        mode={isWaitlistModalOpen ? 'waitlist' : 'register'}
         event={event}
         user={user}
-        onClose={() => setIsRegisterModalOpen(false)}
+        onClose={() => {
+          setIsRegisterModalOpen(false);
+          setIsWaitlistModalOpen(false);
+        }}
         onSuccess={async (createdReg) => {
+          const wasWaitlist = isWaitlistModalOpen;
           await syncState();
           setToast({
             type: 'success',
-            title: 'Registration Submitted',
-            message: `ID ${createdReg.id} created (${createdReg.participantCount} participant${createdReg.participantCount > 1 ? 's' : ''}).`,
+            title: wasWaitlist ? 'Waitlist Entry Confirmed' : 'Registration Submitted',
+            message: wasWaitlist
+              ? `Waitlist code ${createdReg.id} queued at position #${createdReg.position || 1}.`
+              : `ID ${createdReg.id} created (${createdReg.participantCount} participant${createdReg.participantCount > 1 ? 's' : ''}).`,
           });
         }}
       />

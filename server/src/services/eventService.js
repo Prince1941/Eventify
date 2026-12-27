@@ -3,8 +3,12 @@ import { ApiError } from '../middleware/errorMiddleware.js';
 import { Event } from '../models/Event.js';
 import { Registration } from '../models/Registration.js';
 import { User } from '../models/User.js';
+import { WaitlistEntry } from '../models/WaitlistEntry.js';
 import { validateEventInput } from '../utils/validators.js';
+import { recordAuditLog } from './auditLogService.js';
 import { createAndDispatchNotification } from './notificationService.js';
+import { syncVenueBookingsForEvent } from './venueService.js';
+import { processWaitlistForEvent } from './waitlistService.js';
 
 async function getEligibleStudentUserIdsForEvent(eventId) {
   const regs = await Registration.find({
@@ -102,6 +106,11 @@ export async function createEvent(body, adminUser) {
         ? body.requiredFields
         : undefined,
     allowMultipleTeams: Boolean(body.allowMultipleTeams),
+    allowTeamSplit: Boolean(body.allowTeamSplit),
+    venueId:
+      body.venueId && mongoose.Types.ObjectId.isValid(body.venueId)
+        ? body.venueId
+        : null,
     registrationInstructions: String(
       body.registrationInstructions || ''
     ).trim(),
@@ -114,10 +123,19 @@ export async function createEvent(body, adminUser) {
     createdBy: adminUser?._id || null,
   });
 
+  await recordAuditLog({
+    actor: adminUser,
+    actionType: 'EVENT_CREATED',
+    targetType: 'event',
+    targetId: created._id.toString(),
+    outcome: 'success',
+    after: { title: created.title, date: created.date, venue: created.venue, capacity: created.capacity },
+  });
+
   return created;
 }
 
-export async function updateEvent(idParam, body) {
+export async function updateEvent(idParam, body, actorUser = null) {
   const existing = await findEventByIdOrLegacy(idParam);
   if (!existing) {
     throw new ApiError(404, 'Event not found.');
@@ -132,6 +150,7 @@ export async function updateEvent(idParam, body) {
     time: existing.time,
     venue: existing.venue,
     status: existing.status,
+    capacity: existing.capacity,
   };
 
   const nextCapacity = Number(body.capacity);
@@ -182,6 +201,15 @@ export async function updateEvent(idParam, body) {
     body.allowMultipleTeams !== undefined
       ? Boolean(body.allowMultipleTeams)
       : existing.allowMultipleTeams;
+  if (body.allowTeamSplit !== undefined) {
+    existing.allowTeamSplit = Boolean(body.allowTeamSplit);
+  }
+  if (body.venueId !== undefined) {
+    existing.venueId =
+      body.venueId && mongoose.Types.ObjectId.isValid(body.venueId)
+        ? body.venueId
+        : null;
+  }
   existing.registrationInstructions = String(
     body.registrationInstructions !== undefined
       ? body.registrationInstructions
@@ -240,10 +268,38 @@ export async function updateEvent(idParam, body) {
     }
   }
 
+  if (statusCancelled || scheduleChanged) {
+    await syncVenueBookingsForEvent(existing, {
+      cancelled: statusCancelled,
+      rescheduled: scheduleChanged,
+    });
+  }
+
+  if (nextCapacity > (prevState.capacity || 0)) {
+    await processWaitlistForEvent(existing._id);
+  }
+
+  await recordAuditLog({
+    actor: actorUser,
+    actionType: statusCancelled ? 'EVENT_CANCELLED' : 'EVENT_UPDATED',
+    targetType: 'event',
+    targetId: existing._id.toString(),
+    outcome: 'success',
+    before: prevState,
+    after: {
+      title: existing.title,
+      date: existing.date,
+      time: existing.time,
+      venue: existing.venue,
+      status: existing.status,
+      capacity: existing.capacity,
+    },
+  });
+
   return existing;
 }
 
-export async function deleteEvent(idParam, { force = false } = {}) {
+export async function deleteEvent(idParam, { force = false, actorUser = null } = {}) {
   const existing = await findEventByIdOrLegacy(idParam);
   if (!existing) {
     throw new ApiError(404, 'Event not found.');
@@ -278,7 +334,20 @@ export async function deleteEvent(idParam, { force = false } = {}) {
     }
   }
 
+  await syncVenueBookingsForEvent(existing, { cancelled: true });
+  await WaitlistEntry.updateMany(
+    { eventId: existing._id, status: { $in: ['waiting', 'offered'] } },
+    { $set: { status: 'cancelled' } }
+  );
   await Registration.deleteMany({ eventId: existing._id });
   await existing.deleteOne();
+  await recordAuditLog({
+    actor: actorUser,
+    actionType: 'EVENT_DELETED',
+    targetType: 'event',
+    targetId: existing._id.toString(),
+    outcome: 'success',
+    before: { title: existing.title, date: existing.date, status: existing.status },
+  });
   return existing;
 }

@@ -116,6 +116,7 @@ const registrationSchema = new mongoose.Schema(
 );
 
 registrationSchema.index({ eventId: 1, status: 1 });
+registrationSchema.index({ status: 1, registeredAt: -1 });
 registrationSchema.index({ submittedByEmail: 1, status: 1 });
 registrationSchema.index({ 'participant.email': 1 });
 registrationSchema.index({ 'teamLeader.email': 1 });

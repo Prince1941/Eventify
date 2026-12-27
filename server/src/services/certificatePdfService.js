@@ -125,16 +125,19 @@ export async function generateCertificatePdfBuffer(certDoc, eventDoc) {
       certDoc.organizerName || eventDoc?.organizer || 'Eventify Organizing Committee';
 
     // Achievement statement
+    const achievementText =
+      certDoc.certificateCategory === 'volunteer'
+        ? `for dedicated service as Volunteer (${certDoc.volunteerRole || 'Event Volunteer'}) at "${eventTitle}"`
+        : `for active participation and verified attendance in "${eventTitle}"`;
+
     doc
       .fillColor('#334155')
       .font('Helvetica')
       .fontSize(13)
-      .text(
-        `for active participation and verified attendance in "${eventTitle}"`,
-        72,
-        270,
-        { align: 'center', width: pageWidth - 144 }
-      );
+      .text(achievementText, 72, 270, {
+        align: 'center',
+        width: pageWidth - 144,
+      });
 
     doc
       .fillColor('#475569')

@@ -9,6 +9,8 @@ lerna-debug.log*
 
 node_modules
 server/node_modules
+server/backups
+backups
 dist
 dist-ssr
 *.local
@@ -18,6 +20,7 @@ dist-ssr
 server/.env
 server/.env.*
 !server/.env.example
+!server/.env.production.example
 
 # Editor directories and files
 .vscode/*

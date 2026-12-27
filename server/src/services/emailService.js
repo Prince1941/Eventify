@@ -16,6 +16,51 @@ export function resetEmailTransporter() {
   cachedSmtpKey = '';
 }
 
+export function validateEmailConfig() {
+  const env = getEnv();
+  if (!env.emailEnabled) {
+    return { enabled: false, valid: true, message: 'Email delivery disabled (EMAIL_ENABLED=false).' };
+  }
+  if (!env.smtpHost) {
+    throw new Error('Email Configuration Error: SMTP_HOST is required when EMAIL_ENABLED=true.');
+  }
+  if (!Number.isFinite(env.smtpPort) || env.smtpPort < 1 || env.smtpPort > 65535) {
+    throw new Error('Email Configuration Error: SMTP_PORT must be a valid TCP port.');
+  }
+  if (!env.emailFrom) {
+    throw new Error('Email Configuration Error: EMAIL_FROM is required when EMAIL_ENABLED=true.');
+  }
+  if (env.smtpUser && !env.smtpPass) {
+    throw new Error('Email Configuration Error: SMTP_PASS is required when SMTP_USER is provided.');
+  }
+  return { enabled: true, valid: true, message: `SMTP ready (${env.smtpHost}:${env.smtpPort}).` };
+}
+
+export async function sendTestEmail(toEmail) {
+  validateEmailConfig();
+  const env = getEnv();
+  if (!env.emailEnabled) {
+    throw new Error('EMAIL_ENABLED is false. Set EMAIL_ENABLED=true and SMTP_* vars in server/.env to test SMTP.');
+  }
+  const transporter = getActiveTransporter();
+  await transporter.verify();
+  const info = await transporter.sendMail({
+    from: env.emailFrom,
+    to: String(toEmail).trim(),
+    subject: '[Eventify] SMTP Configuration Verification Test',
+    text: `Eventify SMTP test succeeded at ${new Date().toISOString()} for ${env.appUrl}.`,
+    html: renderEventifyEmailHtml({
+      recipientName: 'Administrator',
+      title: 'Eventify SMTP Verification Succeeded',
+      message: 'This test confirms your Eventify backend can deliver registration, QR pass, waitlist, reminder, and certificate emails via SMTP.',
+      actionUrl: '/',
+      actionLabel: 'Open Eventify',
+      isCritical: true,
+    }),
+  });
+  return { messageId: info?.messageId || null, to: toEmail };
+}
+
 function getActiveTransporter() {
   if (customTestTransporter) {
     return customTestTransporter;

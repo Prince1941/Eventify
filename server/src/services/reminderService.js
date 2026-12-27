@@ -3,7 +3,10 @@ import { Event } from '../models/Event.js';
 import { Registration } from '../models/Registration.js';
 import { ReminderDispatch } from '../models/ReminderDispatch.js';
 import { User } from '../models/User.js';
+import { publishDueScheduledAnnouncements } from './announcementService.js';
 import { createAndDispatchNotification } from './notificationService.js';
+import { runAllWaitlistSweeps } from './waitlistService.js';
+import { processWishlistDeadlineReminders } from './wishlistService.js';
 
 let schedulerTimer = null;
 
@@ -222,6 +225,12 @@ export async function processEventReminders(now = new Date()) {
       }
     }
   }
+
+  await Promise.allSettled([
+    runAllWaitlistSweeps(now),
+    publishDueScheduledAnnouncements(now),
+    processWishlistDeadlineReminders(now),
+  ]);
 
   return { remindersDispatched, checkedAt: now.toISOString() };
 }

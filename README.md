@@ -37,6 +37,19 @@ Full-stack **React + Vite + Tailwind CSS + Node.js + Express + MongoDB + JWT** c
   - Opt-in student **Team-Matching Profile** (`TeamProfile`) keeping emails, phone numbers, and USNs private from other students while matching complementary skills, shared interests/topics, distinct preferred roles, availability, and department/academic year.
   - Explicit in-app team invitations (`TeamInvitation` — accept/reject consent required; duplicate and conflicting team memberships blocked) and forming teams (`TeamFormation`) with leader finalization directly into official `Registration` records enforcing `minTeamSize`/`maxTeamSize`.
   - Admin **Teams Monitor** inside Registration Management displaying registered teams, forming/incomplete teams, leader/member details, and team-size rule compliance.
+- **Campus Operations & Student Experience Modules**
+  - **Venue Booking & Availability (`/admin/venues`):** Manage venues, capacity, facilities, setup/cleanup buffers, conflict detection with atomic locks, and booking review workflow.
+  - **Smart Waitlist:** Automatically queue individual/team entrants when an event reaches capacity, protect team integrity, send timed seat offers with automatic expiry cascade, and never exceed event capacity.
+  - **Personal Calendar (`/student/calendar`):** Monthly/weekly/agenda views with schedule conflict warnings, status/category filters, and `.ics` calendar export.
+  - **Event Announcements (`/announcements`, `/admin/announcements`) & Wishlist (`/student/wishlist`):** Targeted/scheduled/pinned announcements with read tracking plus duplicate-free wishlist bookmarks and closing deadline alerts.
+  - **Feedback & Ratings (`/student/feedback`, `/admin/feedback`):** Verified-attendee 1–5 star ratings and written reviews (per participant, including team members) with admin moderation.
+- **Gamification & Volunteer Management**
+  - **Student Leaderboard (`/student/leaderboard`) & Achievement Badges (`/student/badges`):** Attendance-verified points, department/year/monthly/semester rankings, privacy toggles, transaction history, auto-unlocked & manually awarded badges.
+  - **Volunteer Management (`/student/volunteers`, `/admin/volunteers`):** Role applications, shift assignments, check-in/check-out hour verification, CSV export, and verified Volunteer Service PDF certificates.
+- **AI Suite & Enterprise Admin Tools**
+  - **Eventify AI Assistant (`/assistant`):** Role-scoped conversational assistant grounded in MongoDB records with fallback and explicit action confirmation.
+  - **AI Insights (`/admin/ai-feedback`, `/admin/ai-popularity`, `/admin/ai-schedule`):** Anonymized feedback sentiment/themes, statistical demand prediction with confidence bands, and conflict-free schedule recommendations requiring admin confirmation.
+  - **Enterprise Admin Suite (`/admin/analytics`, `/admin/bulk`, `/admin/logs`, `/admin/reports/departments`):** Date-filtered KPIs separating registrations vs unique participants vs attendees, confirmed/idempotent bulk actions with CSV export, immutable sanitized audit logs, and department/academic-year reports.
 - **Safe `localStorage` Migration**
   - Automatically detects legacy `eventify_events` and `eventify_registrations` data in browser `localStorage` and lets Admins import it idempotently into MongoDB without deleting or overwriting existing records.
 
@@ -46,13 +59,20 @@ Full-stack **React + Vite + Tailwind CSS + Node.js + Express + MongoDB + JWT** c
 
 ```text
 eventttt/
+├── .dockerignore
 ├── .env.example
+├── BROWSER_QA_CHECKLIST.md
+├── Dockerfile
+├── deploy/
+│   └── nginx.conf.example
 ├── package.json
 ├── scripts/
 │   └── dev.mjs                   # Full-stack launcher (Express API + Vite)
 ├── vite.config.js                # Proxies /api -> http://localhost:5001
 ├── src/
+│   ├── App.jsx                   # Route-level React.lazy code splitting
 │   ├── components/
+│   │   ├── AdminSectionNav.jsx
 │   │   ├── AttendanceCertificatesModal.jsx
 │   │   ├── CertificatePreviewModal.jsx
 │   │   ├── DeleteEventModal.jsx
@@ -77,73 +97,45 @@ eventttt/
 │   │   └── AuthContext.jsx       # JWT session restore, login, register, logout
 │   ├── data/
 │   │   └── initialData.js
-│   ├── pages/
-│   │   ├── AdminAttendancePage.jsx
-│   │   ├── AdminCertificatesPage.jsx
-│   │   ├── AdminDashboard.jsx    # MongoDB analytics + localStorage import banner
-│   │   ├── AttendanceScannerPage.jsx
-│   │   ├── EventDetails.jsx      # Event details + Team Matching Board
-│   │   ├── EventsPage.jsx
-│   │   ├── FindMyTeamPage.jsx
-│   │   ├── LoginPage.jsx         # Sign In + Student Sign Up + Demo fill
-│   │   ├── ManageEvents.jsx
-│   │   ├── ManageRegistrations.jsx
-│   │   ├── MyCertificatesPage.jsx
-│   │   ├── MyEventPassesPage.jsx
-│   │   ├── MyRegistrationsPage.jsx
-│   │   ├── NotificationsPage.jsx
-│   │   ├── StudentDashboard.jsx
-│   │   ├── UnauthorizedPage.jsx
-│   │   └── VerifyCertificatePage.jsx
+│   ├── pages/                    # Student, Admin, AI, Venue, Volunteer & Public pages
 │   └── services/
-│       ├── api.js                # Axios client + Bearer token & 502 error handling
+│       ├── api.js                # Axios client + Bearer token handling
 │       ├── eventService.js       # Async API wrappers + seat/participant helpers
 │       └── storage.js            # Session & non-destructive legacy migration helpers
 └── server/
     ├── .env.example
+    ├── .env.production.example
     ├── package.json
-    ├── tests/                    # Node built-in test runner suites (8 files, 24 tests)
+    ├── scripts/                  # Production admin, SMTP test & DB backup/restore CLIs
+    │   ├── backup-db.mjs
+    │   ├── create-admin.mjs
+    │   ├── restore-db.mjs
+    │   └── test-email.mjs
+    ├── tests/                    # Node built-in test runner suites (14 files, 42 tests)
+    │   ├── aiModules.test.js
     │   ├── api.test.js
     │   ├── attendance.test.js
     │   ├── audit.test.js
     │   ├── certificates.test.js
+    │   ├── engagement.test.js
+    │   ├── enterpriseAdmin.test.js
+    │   ├── fullSystem.test.js
+    │   ├── modules.test.js
     │   ├── notifications.test.js
     │   ├── passes.test.js
+    │   ├── productionReadiness.test.js
     │   ├── recommendations.test.js
     │   └── teamMatching.test.js
     └── src/
-        ├── app.js
-        ├── server.js
-        ├── config/
-        │   ├── db.js
-        │   └── env.js
-        ├── controllers/
-        ├── middleware/
-        │   ├── authMiddleware.js
-        │   ├── errorMiddleware.js
-        │   ├── roleMiddleware.js
-        │   └── securityMiddleware.js
-        ├── models/
-        │   ├── Attendance.js
-        │   ├── Certificate.js
-        │   ├── Event.js
-        │   ├── EventPass.js
-        │   ├── Notification.js
-        │   ├── RecommendationLog.js
-        │   ├── RecommendationMetric.js
-        │   ├── Registration.js
-        │   ├── ReminderDispatch.js
-        │   ├── TeamFormation.js
-        │   ├── TeamInvitation.js
-        │   ├── TeamProfile.js
-        │   ├── TeamRequest.js
-        │   └── User.js
-        ├── routes/
-        ├── services/
-        └── utils/
-            ├── apiResponse.js
-            ├── seed.js
-            └── validators.js
+        ├── app.js                # Express app + production dist/ static SPA serving
+        ├── server.js             # Boot env/email checks + MongoDB + reminder scheduler
+        ├── config/               # db.js & validated env.js
+        ├── controllers/          # REST controllers for all Eventify modules
+        ├── middleware/           # authMiddleware, roleMiddleware, securityMiddleware, errorMiddleware
+        ├── models/               # Mongoose schemas & indexes
+        ├── routes/               # Express routers mounted under /api/*
+        ├── services/             # Business logic, QR/PDF, AI, emails, audit logs & analytics
+        └── utils/                # apiResponse.js, seed.js, validators.js
 ```
 
 ---
@@ -193,7 +185,7 @@ Open `http://localhost:5173` in your browser. When `SEED_DEMO_DATA=true` and the
 ## Running Tests & Quality Checks
 
 ```bash
-# Backend integration & security tests (8 suites / 24 tests)
+# Backend integration & security tests (14 suites / 42 tests)
 npm run test:server
 
 # Frontend lint & production build
@@ -267,6 +259,49 @@ npm run build
 | Team Matching | `POST /api/team-matching/teams/:teamId/leave` | Member | Leave a forming team before registration finalization |
 | Team Matching | `POST /api/team-matching/teams/:teamId/finalize` | Team Leader | Finalize forming team into an official event registration |
 | Team Matching | `GET /api/team-matching/admin/teams` | Admin | Monitor registered teams, incomplete teams & team-size compliance |
+| Venues | `GET /api/venues` | Authenticated | List venues with capacity, facility & time-slot availability filters |
+| Venues | `POST / PUT /api/venues` | Admin | Create or update/deactivate campus venues |
+| Venues | `GET /api/venues/calendar` | Admin / Organizer | Fetch venue availability calendar & booked slots |
+| Venues | `GET / POST /api/venues/bookings` | Admin / Organizer | List paginated bookings or reserve a venue slot (buffer & conflict checked) |
+| Venues | `PATCH /api/venues/bookings/:bookingId/review` | Admin | Approve, reject, or cancel booking with atomic availability re-check |
+| Waitlist | `GET /api/waitlist/my` | Student | View student's waitlist entries, queue positions & active seat offers |
+| Waitlist | `POST /api/waitlist/event/:eventId` | Student | Join individual or team waitlist when an event lacks capacity |
+| Waitlist | `POST /api/waitlist/:entryId/accept` | Student | Accept an open waitlist offer atomically into a registration |
+| Waitlist | `POST /api/waitlist/:entryId/decline` | Owner / Admin | Decline offer or leave waitlist (cascades seat offer to next student) |
+| Waitlist | `GET /api/waitlist/admin` | Admin | Paginated admin waitlist queue monitor |
+| Waitlist | `POST /api/waitlist/event/:eventId/process` | Admin | Expire stale offers and process eligible next waitlist entries |
+| Calendar | `GET /api/calendar/my` | Student | Fetch registered/waitlisted events with conflict warnings & filters |
+| Calendar | `GET /api/calendar/my/ics` | Student | Download personal `.ics` calendar feed (Google/Apple Calendar compatible) |
+| Calendar | `GET /api/calendar/event/:eventId/ics` | Public | Download single-event `.ics` calendar invite |
+| Announcements | `GET /api/announcements` | Authenticated | Paginated announcements (scoped by audience, event, dept & year) |
+| Announcements | `POST / PUT /api/announcements` | Admin | Create, edit, schedule, pin, publish, or archive announcements |
+| Announcements | `PATCH /api/announcements/:id/read` | Authenticated | Mark an announcement as read |
+| Wishlist | `GET / POST / DELETE /api/wishlist` | Student | Manage duplicate-protected wishlist entries |
+| Wishlist | `PATCH /api/wishlist/:eventId/preferences` | Student | Toggle pre-closing deadline reminders for a saved event |
+| Feedback | `GET /api/feedback/my-eligible` | Student | List attended events eligible for rating & suggestions |
+| Feedback | `GET /api/feedback/event/:eventId` | Public | View average rating, distribution & visible attendee reviews |
+| Feedback | `POST /api/feedback/event/:eventId` | Verified Attendee | Submit 1–5 rating and written feedback (1 per participant per event) |
+| Feedback | `GET /api/feedback/admin` | Admin | Paginated feedback list filtered by event, date, department & status |
+| Feedback | `PATCH /api/feedback/:feedbackId/moderate` | Admin | Moderate feedback visibility (`visible`, `flagged`, `hidden`) |
+| Leaderboard | `GET /api/gamification/leaderboard` | Authenticated | Ranked student leaderboard (`overall`, `department`, `year`, `monthly`, `semester`) respecting privacy settings |
+| Leaderboard | `GET /api/gamification/my-points` & `PATCH /api/gamification/privacy` | Student | View verified points transaction history & toggle name/department privacy |
+| Leaderboard | `PATCH /api/gamification/config` & `POST /api/gamification/points/award` | Admin | Configure point rules and award competition/challenge points |
+| Badges | `GET /api/gamification/badges/my` | Student | View earned & locked achievement badges with criteria & progress |
+| Badges | `GET / POST / PUT /api/gamification/badges` & `POST .../award` | Admin | Configure, toggle, and manually award badges with reason |
+| Volunteers | `GET / POST / PUT /api/volunteers/opportunities` | Auth / Admin | Browse or manage volunteer roles, shifts, skills & deadlines |
+| Volunteers | `POST .../apply`, `GET /api/volunteers/my`, `PATCH .../respond` | Student | Apply for roles, track status, and accept/decline shift assignments |
+| Volunteers | `GET /api/volunteers/applications` & `GET /api/volunteers/export` | Admin / Organizer | Paginated volunteer roster & CSV export |
+| Volunteers | `PATCH .../review`, `PATCH .../assign`, `PATCH .../correct` | Admin | Approve/reject applicants, assign shifts & log manual audit corrections |
+| Volunteers | `POST .../check-in`, `.../check-out`, `.../verify` | Admin / Organizer | Track volunteer attendance/hours & verify duty completion |
+| Volunteers | `POST /api/volunteers/applications/:appId/certificate` | Admin | Issue verified Volunteer Service PDF certificate |
+| AI Assistant | `POST /api/ai/assistant` | Authenticated | Role-scoped AI campus assistant grounded in MongoDB with fallback & confirmation policy |
+| AI Feedback | `GET /api/ai/feedback-insights` | Admin | Anonymized feedback sentiment, rating distribution, themes, comparisons & dept trends |
+| AI Popularity | `GET /api/ai/popularity` & `POST .../predict/:eventId` | Admin | Historical statistical demand forecast, confidence scoring & predicted-vs-actual check |
+| AI Schedule | `POST /api/ai/schedule-optimizer/suggest` & `.../apply` | Admin | Conflict-free slot/venue advisor requiring explicit admin confirmation & lock recheck |
+| Enterprise Analytics | `GET /api/admin/analytics/advanced` | Admin | Date/category-filtered KPIs separating registrations vs unique participants vs attendees + 8 chart series |
+| Bulk Operations | `POST /api/admin/bulk/execute`, `POST .../export`, `GET .../jobs/:jobId`, `POST .../retry` | Admin | Confirmed & idempotent batch approvals, rejections, cancellations, notifications, certificates, shifts, announcements & CSV export |
+| Activity Logs | `GET /api/admin/audit-logs`, `PATCH /api/admin/users/:userId/permissions` | Admin | Immutable append-only audit log explorer with sanitization & permission-change tracking |
+| Dept Reports | `GET /api/admin/reports/departments` & `.../export` | Admin | Department & academic-year engagement metrics, small-sample warnings & CSV export |
 
 ---
 
@@ -301,6 +336,57 @@ npm run build
 6. **Notifications & Email:** Confirm unread badge increments in the navbar bell for registration submission, approval, pass issuance, and certificate issuance; verify read/mark-all-read persistence on `/notifications`.
 7. **Organizer QR Scan & Team Attendance:** Sign in as Admin/Organizer on `/admin/scanner`, scan or paste the QR pass token for a single team member, verify only that member becomes `checked-in`, and test re-scanning (duplicate warning) or scanning under the wrong event (mismatch error).
 8. **Certificates & Verification:** Generate individual/bulk certificates on `/admin/certificates` for attended participants, confirm absent members are blocked unless an audited manual exception reason is entered, download A4 PDF on `/student/certificates`, revoke a certificate, and verify `/verify-certificate/:code` reflects `valid` then `revoked`.
+
+---
+
+## Production Deployment & Operations Guide
+
+### 1. Deployment Configuration (Unified Docker + Nginx TLS)
+- **Containerized Build (`Dockerfile`)**: Multi-stage Node 22 Alpine image that builds the Vite frontend (`dist/`) and runs the Express backend (`server/src/server.js`) on port `5001` with built-in `/api/health` Docker `HEALTHCHECK` and non-root execution.
+- **Unified vs Split Hosting**:
+  - **Unified container**: Set `SERVE_CLIENT_DIST=true` (automatic when `NODE_ENV=production`) so Express serves `dist/` static assets and SPA fallback routes while handling `/api/*` requests. Leave `VITE_API_URL=/api`.
+  - **Separate frontend host (Vercel/Netlify/Nginx)**: Set `VITE_API_URL=https://api.yourdomain.com/api` at Vite build time (`npm run build`) and configure strict comma-separated `CLIENT_ORIGIN=https://app.yourdomain.com` on the backend.
+- **Reverse Proxy & Network Isolation (`deploy/nginx.conf.example`)**: Terminate HTTPS/TLS at Nginx/Caddy/Cloudflare and forward `/api/` and SPA traffic to `127.0.0.1:5001`. Keep MongoDB bound to a private VPC/Docker network or Atlas IP allowlist—never expose port `27017` publicly.
+- **Production Environment Template (`server/.env.production.example` & `.env.example`)**:
+  - `NODE_ENV=production`
+  - `MONGODB_URI` (MongoDB Atlas SRV connection string with TLS enabled)
+  - `JWT_SECRET` (at least 32 random characters; startup fails fast on weak/placeholder secrets)
+  - `CLIENT_ORIGIN=https://app.yourdomain.com` & `APP_URL=https://app.yourdomain.com` (HTTPS required; `*` rejected at boot)
+  - `SEED_DEMO_DATA=false` (startup fails if `true` in production; demo login credentials are rejected with `403` in production and hidden in production frontend builds)
+- **Single-Instance Scaling Note**: `createRateLimiter` (`server/src/middleware/securityMiddleware.js`) and `bookingLocks` (`server/src/services/venueService.js`) use in-memory state. Deploy as a single Node.js instance unless replaced with Redis-backed rate limiting and distributed locks.
+
+### 2. Initial Admin Setup (Production)
+1. Deploy with `SEED_DEMO_DATA=false` and ensure no demo credentials are used.
+2. Create an institutional coordinator account with the dedicated non-demo bootstrap CLI:
+   ```bash
+   ADMIN_NAME="Campus Admin" ADMIN_EMAIL="coordinator@college.edu" ADMIN_PASSWORD="<strong-password-min-10-chars>" npm --prefix server run admin:create
+   ```
+   This hashes the password with `bcryptjs` (cost 12), rejects demo credentials, and writes an `ADMIN_PERMISSION_CHANGED` `AuditLog` entry.
+3. Subsequent `organizer` scoping (`managedEventIds`) or role updates can be performed by an Admin through `PATCH /api/admin/users/:userId/permissions`.
+
+### 3. Email & SMTP Configuration
+- Configure `EMAIL_ENABLED=true`, `SMTP_HOST`, `SMTP_PORT` (`587` STARTTLS or `465` TLS), `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, and `EMAIL_FROM` in `server/.env`. When `EMAIL_ENABLED=false`, startup succeeds safely with transactional emails skipped.
+- Startup runs `validateEmailConfig()` so misconfigured production SMTP fails cleanly with explicit diagnostics.
+- Supported transactional workflows: registration submission, registration approval, QR event pass availability, smart waitlist seat offers, scheduled event reminders (`24h` / `1h`), and certificate issuance.
+- Verify SMTP credentials before launch:
+  ```bash
+  npm --prefix server run email:test -- coordinator@college.edu
+  ```
+
+### 4. Database Backup & Recovery Guidance
+- **Automated Backups**: Create compressed timestamped snapshots into `BACKUP_DIR` (default `./backups`) with automatic retention pruning (`BACKUP_RETENTION_DAYS`, default `14`):
+  ```bash
+  npm --prefix server run db:backup
+  ```
+- **Guarded Restore & Staging Drill**: `db:restore` runs `mongorestore --drop` and refuses to execute without `--confirm-restore=YES` (plus `--target-production=CONFIRM` if targeting production):
+  ```bash
+  npm --prefix server run db:restore -- --file server/backups/<archive>.gz --uri mongodb://127.0.0.1:27017/eventify_staging --confirm-restore=YES
+  ```
+  Always test backups against a staging database before touching production.
+- **MongoDB Atlas**: Enable Continuous Cloud Backup / Daily Snapshots in your cluster settings and retain audit logs (`auditlogs`) in read-only backup storage for compliance.
+
+### 5. Pre-Launch Browser & Mobile QA
+- Follow [BROWSER_QA_CHECKLIST.md](file:///Users/princekumar/eventttt/BROWSER_QA_CHECKLIST.md) across desktop and `375px` mobile viewports, including the manual real-device HTTPS camera QR scanner verification.
 
 ---
 

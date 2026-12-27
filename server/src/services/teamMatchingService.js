@@ -7,6 +7,7 @@ import { TeamFormation } from '../models/TeamFormation.js';
 import { TeamInvitation } from '../models/TeamInvitation.js';
 import { TeamProfile } from '../models/TeamProfile.js';
 import { User } from '../models/User.js';
+import { WaitlistEntry } from '../models/WaitlistEntry.js';
 import { findEventByIdOrLegacy } from './eventService.js';
 import {
   createAndDispatchNotification,
@@ -938,6 +939,16 @@ export async function finalizeTeamRegistration(teamId, studentUser) {
     );
   }
 
+  const openOffers = await WaitlistEntry.find({
+    eventId: event._id,
+    status: 'offered',
+    offerExpiresAt: { $gt: new Date() },
+  }).select('participantCount');
+  const heldOfferSeats = openOffers.reduce(
+    (sum, o) => sum + (Number(o.participantCount) || 1),
+    0
+  );
+
   // Atomic seat reservation before creating official team Registration
   const reservedEvent = await Event.findOneAndUpdate(
     {
@@ -955,6 +966,16 @@ export async function finalizeTeamRegistration(teamId, studentUser) {
     throw new ApiError(
       400,
       `Insufficient event capacity for team size ${teamSize}.`
+    );
+  }
+
+  if (reservedEvent.registeredCount + heldOfferSeats > reservedEvent.capacity) {
+    await Event.findByIdAndUpdate(event._id, {
+      $inc: { registeredCount: -teamSize },
+    });
+    throw new ApiError(
+      400,
+      'Remaining seats are currently reserved for active waitlist offers.'
     );
   }
 

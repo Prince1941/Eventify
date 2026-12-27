@@ -37,7 +37,22 @@ const certificateSchema = new mongoose.Schema(
     registrationId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Registration',
-      required: true,
+      default: null,
+    },
+    volunteerApplicationId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'VolunteerApplication',
+      default: null,
+    },
+    certificateCategory: {
+      type: String,
+      enum: ['participant', 'volunteer'],
+      default: 'participant',
+    },
+    volunteerRole: {
+      type: String,
+      default: '',
+      trim: true,
     },
     registrationCode: {
       type: String,
@@ -159,7 +174,7 @@ const certificateSchema = new mongoose.Schema(
 );
 
 certificateSchema.index(
-  { eventId: 1, recipientEmail: 1 },
+  { eventId: 1, recipientEmail: 1, certificateCategory: 1 },
   { unique: true }
 );
 

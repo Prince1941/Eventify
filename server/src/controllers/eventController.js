@@ -36,7 +36,7 @@ export const createNewEvent = asyncHandler(async (req, res) => {
 });
 
 export const updateExistingEvent = asyncHandler(async (req, res) => {
-  const event = await updateEvent(req.params.id, req.body);
+  const event = await updateEvent(req.params.id, req.body, req.user);
   return sendSuccess(res, {
     status: 200,
     message: 'Event updated successfully.',
@@ -46,7 +46,7 @@ export const updateExistingEvent = asyncHandler(async (req, res) => {
 
 export const removeExistingEvent = asyncHandler(async (req, res) => {
   const force = req.query.force === 'true';
-  const event = await deleteEvent(req.params.id, { force });
+  const event = await deleteEvent(req.params.id, { force, actorUser: req.user });
   return sendSuccess(res, {
     status: 200,
     message: 'Event deleted successfully.',

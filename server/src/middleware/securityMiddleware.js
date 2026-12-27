@@ -56,6 +56,9 @@ export function sanitizeInputs(req, _res, next) {
 
 /**
  * Lightweight in-memory sliding-window IP rate limiter for sensitive endpoints.
+ * Scaling note: Stores counters in local Node.js process memory; suitable for a
+ * single-instance deployment. Multi-replica deployments must replace this with a
+ * shared store (e.g., Redis rate-limit store) and configure app.set('trust proxy', 1).
  */
 export function createRateLimiter({
   name = 'default',

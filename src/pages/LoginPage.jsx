@@ -304,37 +304,39 @@ export default function LoginPage() {
           </button>
         </form>
 
-        <div className="mt-6 border-t border-slate-200 pt-5">
-          <p className="mb-3 text-center text-xs font-semibold tracking-wide text-slate-500 uppercase">
-            Quick Fill Demo Accounts
-          </p>
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-            <button
-              type="button"
-              onClick={() =>
-                fillDemoCredentials('student@eventify.com', 'student123')
-              }
-              className="flex items-center justify-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800 transition hover:bg-emerald-100"
-            >
-              <UserCheck className="h-4 w-4" />
-              Student Demo
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                fillDemoCredentials('admin@eventify.com', 'admin123')
-              }
-              className="flex items-center justify-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800 transition hover:bg-amber-100"
-            >
-              <ShieldCheck className="h-4 w-4" />
-              Admin Demo
-            </button>
+        {import.meta.env.DEV && (
+          <div className="mt-6 border-t border-slate-200 pt-5">
+            <p className="mb-3 text-center text-xs font-semibold tracking-wide text-slate-500 uppercase">
+              Quick Fill Demo Accounts
+            </p>
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() =>
+                  fillDemoCredentials('student@eventify.com', 'student123')
+                }
+                className="flex items-center justify-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800 transition hover:bg-emerald-100"
+              >
+                <UserCheck className="h-4 w-4" />
+                Student Demo
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  fillDemoCredentials('admin@eventify.com', 'admin123')
+                }
+                className="flex items-center justify-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800 transition hover:bg-amber-100"
+              >
+                <ShieldCheck className="h-4 w-4" />
+                Admin Demo
+              </button>
+            </div>
+            <div className="mt-3 space-y-1 text-center text-xs text-slate-500">
+              <p>Student: student@eventify.com / student123</p>
+              <p>Admin: admin@eventify.com / admin123</p>
+            </div>
           </div>
-          <div className="mt-3 space-y-1 text-center text-xs text-slate-500">
-            <p>Student: student@eventify.com / student123</p>
-            <p>Admin: admin@eventify.com / admin123</p>
-          </div>
-        </div>
+        )}
       </div>
     </div>
   );

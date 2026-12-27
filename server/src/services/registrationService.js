@@ -3,8 +3,10 @@ import { ApiError } from '../middleware/errorMiddleware.js';
 import { Event } from '../models/Event.js';
 import { Registration } from '../models/Registration.js';
 import { User } from '../models/User.js';
+import { WaitlistEntry } from '../models/WaitlistEntry.js';
 import { validateParticipantObject } from '../utils/validators.js';
 import { findEventByIdOrLegacy } from './eventService.js';
+import { recordAuditLog } from './auditLogService.js';
 import {
   createAndDispatchNotification,
   notifyAllAdmins,
@@ -14,6 +16,7 @@ import {
   ensureActivePassForRegistration,
   revokePassOnRegistrationInactive,
 } from './passService.js';
+import { processWaitlistForEvent } from './waitlistService.js';
 
 const ACTIVE_STATUSES = ['pending', 'approved'];
 
@@ -88,16 +91,30 @@ export async function submitRegistration(eventIdParam, studentUser, body = {}) {
   }
 
   const requiredFields = event.requiredFields || [];
-  const activeEventRegs = await Registration.find({
-    eventId: event._id,
-    status: { $in: ACTIVE_STATUSES },
-  });
+  const [activeEventRegs, openOffers] = await Promise.all([
+    Registration.find({
+      eventId: event._id,
+      status: { $in: ACTIVE_STATUSES },
+    }),
+    WaitlistEntry.find({
+      eventId: event._id,
+      status: 'offered',
+      offerExpiresAt: { $gt: new Date() },
+    }).select('participantCount'),
+  ]);
 
   const currentOccupied = activeEventRegs.reduce(
     (sum, r) => sum + (Number(r.participantCount) || 1),
     0
   );
-  const remainingSeats = Math.max(0, Number(event.capacity) - currentOccupied);
+  const heldOfferSeats = openOffers.reduce(
+    (sum, o) => sum + (Number(o.participantCount) || 1),
+    0
+  );
+  const remainingSeats = Math.max(
+    0,
+    Number(event.capacity) - currentOccupied - heldOfferSeats
+  );
 
   let normalizedPayload = {};
 
@@ -287,6 +304,17 @@ export async function submitRegistration(eventIdParam, studentUser, body = {}) {
     throw new ApiError(
       400,
       'Insufficient remaining event capacity for this registration.'
+    );
+  }
+
+  // Ensure direct registration never consumes seats currently held for open waitlist offers
+  if (reservedEvent.registeredCount + heldOfferSeats > reservedEvent.capacity) {
+    await Event.findByIdAndUpdate(event._id, {
+      $inc: { registeredCount: -neededSeats },
+    });
+    throw new ApiError(
+      400,
+      'Remaining seats are currently reserved for active waitlist offers.'
     );
   }
 
@@ -504,9 +532,27 @@ export async function updateRegistrationStatusAdmin(idParam, nextStatus, adminUs
     }
   }
 
+  const prevStatus = reg.status;
   reg.status = normalized;
   reg.reviewedBy = adminUser._id;
   await reg.save();
+
+  await recordAuditLog({
+    actor: adminUser,
+    actionType:
+      normalized === 'approved'
+        ? 'REGISTRATION_APPROVED'
+        : normalized === 'rejected'
+          ? 'REGISTRATION_REJECTED'
+          : normalized === 'cancelled'
+            ? 'REGISTRATION_CANCELLED'
+            : 'REGISTRATION_STATUS_UPDATED',
+    targetType: 'registration',
+    targetId: reg._id.toString(),
+    outcome: 'success',
+    before: { status: prevStatus },
+    after: { status: normalized, registrationCode: reg.registrationCode },
+  });
 
   let issuedPass = null;
   if (normalized === 'approved') {
@@ -520,6 +566,10 @@ export async function updateRegistrationStatusAdmin(idParam, nextStatus, adminUs
   }
 
   await syncEventParticipantCount(reg.eventId);
+
+  if (wasActive && !willBeActive) {
+    await processWaitlistForEvent(reg.eventId);
+  }
 
   const event = await Event.findById(reg.eventId);
   const statusTitle =
@@ -590,8 +640,20 @@ export async function cancelStudentRegistration(idParam, studentUser) {
     throw new ApiError(400, 'This registration is already inactive.');
   }
 
+  const prevStatus = reg.status;
   reg.status = 'cancelled';
   await reg.save();
+
+  await recordAuditLog({
+    actor: studentUser,
+    actionType: 'REGISTRATION_CANCELLED',
+    targetType: 'registration',
+    targetId: reg._id.toString(),
+    outcome: 'success',
+    reason: 'Cancelled registration',
+    before: { status: prevStatus },
+    after: { status: 'cancelled', registrationCode: reg.registrationCode },
+  });
 
   await revokePassOnRegistrationInactive(
     reg,
@@ -600,6 +662,7 @@ export async function cancelStudentRegistration(idParam, studentUser) {
   );
 
   await syncEventParticipantCount(reg.eventId);
+  await processWaitlistForEvent(reg.eventId);
   return reg;
 }
 

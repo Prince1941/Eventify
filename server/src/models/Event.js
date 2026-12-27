@@ -122,6 +122,15 @@ const eventSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    allowTeamSplit: {
+      type: Boolean,
+      default: false,
+    },
+    venueId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Venue',
+      default: null,
+    },
     registrationInstructions: {
       type: String,
       default: '',

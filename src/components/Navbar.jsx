@@ -251,19 +251,19 @@ export default function Navbar({ isSidebarOpen = false, onToggleSidebar }) {
             )}
           </div>
 
-          <div className="flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50/90 px-2.5 py-1 sm:px-3 sm:py-1.5">
+          <div className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50/90 px-2 py-1 sm:gap-2 sm:px-3 sm:py-1.5">
             {isAdmin ? (
               <ShieldCheck className="h-4 w-4 shrink-0 text-amber-600" />
             ) : (
               <UserCheck className="h-4 w-4 shrink-0 text-emerald-600" />
             )}
 
-            <div className="flex items-center gap-2">
-              <span className="max-w-[110px] truncate text-xs font-semibold text-slate-800 sm:max-w-none sm:text-sm">
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <span className="max-w-[74px] truncate text-xs font-semibold text-slate-800 sm:max-w-none sm:text-sm">
                 {user.name}
               </span>
               <span
-                className={`rounded-full px-2 py-0.5 text-[10px] font-bold tracking-wide uppercase ${
+                className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold tracking-wide uppercase sm:px-2 sm:text-[10px] ${
                   isAdmin
                     ? 'bg-amber-100 text-amber-800'
                     : 'bg-emerald-100 text-emerald-800'

@@ -588,3 +588,533 @@ export async function verifyEventPass(payload) {
   return unwrapResponse(response);
 }
 
+// ---------- Module 1: Venue Booking & Availability API ----------
+
+export async function getAllVenues(params = {}) {
+  const response = await apiClient.get('/venues', { params });
+  return unwrapResponse(response) || [];
+}
+
+export async function createVenueAdmin(payload) {
+  const response = await apiClient.post('/venues', payload);
+  return unwrapResponse(response);
+}
+
+export async function updateVenueAdmin(venueId, payload) {
+  const response = await apiClient.put(`/venues/${encodeURIComponent(venueId)}`, payload);
+  return unwrapResponse(response);
+}
+
+export async function getVenueCalendar(params = {}) {
+  const response = await apiClient.get('/venues/calendar', { params });
+  return unwrapResponse(response);
+}
+
+export async function getVenueBookingsAdmin(params = {}) {
+  const response = await apiClient.get('/venues/bookings', { params });
+  return unwrapResponse(response);
+}
+
+export async function createVenueBooking(payload) {
+  const response = await apiClient.post('/venues/bookings', payload);
+  return unwrapResponse(response);
+}
+
+export async function reviewVenueBookingAdmin(bookingId, status, note = '') {
+  const response = await apiClient.patch(
+    `/venues/bookings/${encodeURIComponent(bookingId)}/review`,
+    { status, note }
+  );
+  return unwrapResponse(response);
+}
+
+// ---------- Module 2: Smart Waitlist API ----------
+
+export async function getMyWaitlist() {
+  const response = await apiClient.get('/waitlist/my');
+  return unwrapResponse(response) || [];
+}
+
+export async function joinEventWaitlist(eventId, payload = {}) {
+  try {
+    const response = await apiClient.post(
+      `/waitlist/event/${encodeURIComponent(eventId)}`,
+      payload
+    );
+    return {
+      success: true,
+      entry: unwrapResponse(response),
+      message: response?.data?.message || 'Joined waitlist.',
+    };
+  } catch (err) {
+    return {
+      success: false,
+      message: err.message || 'Unable to join waitlist.',
+    };
+  }
+}
+
+export async function acceptWaitlistOffer(entryId) {
+  const response = await apiClient.post(
+    `/waitlist/${encodeURIComponent(entryId)}/accept`
+  );
+  return unwrapResponse(response);
+}
+
+export async function declineWaitlistEntry(entryId) {
+  const response = await apiClient.post(
+    `/waitlist/${encodeURIComponent(entryId)}/decline`
+  );
+  return unwrapResponse(response);
+}
+
+export async function getAdminWaitlist(params = {}) {
+  const response = await apiClient.get('/waitlist/admin', { params });
+  return unwrapResponse(response);
+}
+
+export async function processEventWaitlistAdmin(eventId) {
+  const response = await apiClient.post(
+    `/waitlist/event/${encodeURIComponent(eventId)}/process`
+  );
+  return unwrapResponse(response);
+}
+
+// ---------- Module 3: Personal Event Calendar & ICS API ----------
+
+export async function getMyCalendar(params = {}) {
+  const response = await apiClient.get('/calendar/my', { params });
+  return unwrapResponse(response) || { items: [], conflictCount: 0 };
+}
+
+export async function downloadMyCalendarIcs(params = {}) {
+  const response = await apiClient.get('/calendar/my/ics', {
+    params,
+    responseType: 'blob',
+  });
+  const blob = new Blob([response.data], { type: 'text/calendar;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.setAttribute('download', 'eventify-my-calendar.ics');
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+export async function downloadEventIcs(eventId, fileSlug = 'event') {
+  const response = await apiClient.get(
+    `/calendar/event/${encodeURIComponent(eventId)}/ics`,
+    { responseType: 'blob' }
+  );
+  const blob = new Blob([response.data], { type: 'text/calendar;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.setAttribute('download', `${fileSlug}.ics`);
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+// ---------- Module 4: Event Announcements API ----------
+
+export async function getAnnouncements(params = {}) {
+  const response = await apiClient.get('/announcements', { params });
+  return unwrapResponse(response) || { announcements: [], totalCount: 0, unreadCount: 0 };
+}
+
+export async function createAnnouncementAdmin(payload) {
+  const response = await apiClient.post('/announcements', payload);
+  return unwrapResponse(response);
+}
+
+export async function updateAnnouncementAdmin(id, payload) {
+  const response = await apiClient.put(`/announcements/${encodeURIComponent(id)}`, payload);
+  return unwrapResponse(response);
+}
+
+export async function markAnnouncementRead(id) {
+  const response = await apiClient.patch(`/announcements/${encodeURIComponent(id)}/read`);
+  return unwrapResponse(response);
+}
+
+// ---------- Module 5: Event Wishlist API ----------
+
+export async function getMyWishlist() {
+  const response = await apiClient.get('/wishlist');
+  return unwrapResponse(response) || [];
+}
+
+export async function addEventToWishlist(eventId, payload = {}) {
+  const response = await apiClient.post(
+    `/wishlist/${encodeURIComponent(eventId)}`,
+    payload
+  );
+  return unwrapResponse(response);
+}
+
+export async function updateWishlistReminderPrefs(eventId, payload) {
+  const response = await apiClient.patch(
+    `/wishlist/${encodeURIComponent(eventId)}/preferences`,
+    payload
+  );
+  return unwrapResponse(response);
+}
+
+export async function removeEventFromWishlist(eventId) {
+  const response = await apiClient.delete(
+    `/wishlist/${encodeURIComponent(eventId)}`
+  );
+  return unwrapResponse(response);
+}
+
+// ---------- Module 6: Feedback & Ratings API ----------
+
+export async function getEventFeedbackSummary(eventId) {
+  const response = await apiClient.get(
+    `/feedback/event/${encodeURIComponent(eventId)}`
+  );
+  return unwrapResponse(response);
+}
+
+export async function checkEventFeedbackEligibility(eventId) {
+  const response = await apiClient.get(
+    `/feedback/event/${encodeURIComponent(eventId)}/eligibility`
+  );
+  return unwrapResponse(response);
+}
+
+export async function submitEventFeedback(eventId, payload) {
+  const response = await apiClient.post(
+    `/feedback/event/${encodeURIComponent(eventId)}`,
+    payload
+  );
+  return unwrapResponse(response);
+}
+
+export async function getMyEligibleFeedbackEvents() {
+  const response = await apiClient.get('/feedback/my-eligible');
+  return unwrapResponse(response) || [];
+}
+
+export async function getAdminFeedback(params = {}) {
+  const response = await apiClient.get('/feedback/admin', { params });
+  return unwrapResponse(response);
+}
+
+export async function moderateFeedbackAdmin(feedbackId, payload) {
+  const response = await apiClient.patch(
+    `/feedback/${encodeURIComponent(feedbackId)}/moderate`,
+    payload
+  );
+  return unwrapResponse(response);
+}
+
+// ---------- Gamification: Leaderboard & Achievement Badges API ----------
+
+export async function getLeaderboard(params = {}) {
+  const response = await apiClient.get('/gamification/leaderboard', { params });
+  return unwrapResponse(response);
+}
+
+export async function getMyPointsHistory() {
+  const response = await apiClient.get('/gamification/my-points');
+  return unwrapResponse(response);
+}
+
+export async function updateLeaderboardPrivacy(payload) {
+  const response = await apiClient.patch('/gamification/privacy', payload);
+  return unwrapResponse(response);
+}
+
+export async function updateGamificationConfigAdmin(payload) {
+  const response = await apiClient.patch('/gamification/config', payload);
+  return unwrapResponse(response);
+}
+
+export async function awardSpecialPointsAdmin(payload) {
+  const response = await apiClient.post('/gamification/points/award', payload);
+  return unwrapResponse(response);
+}
+
+export async function getMyBadgesOverview() {
+  const response = await apiClient.get('/gamification/badges/my');
+  return unwrapResponse(response) || { earned: [], locked: [], metrics: {} };
+}
+
+export async function getAdminBadges() {
+  const response = await apiClient.get('/gamification/badges/admin');
+  return unwrapResponse(response) || [];
+}
+
+export async function createBadgeAdmin(payload) {
+  const response = await apiClient.post('/gamification/badges', payload);
+  return unwrapResponse(response);
+}
+
+export async function updateBadgeAdmin(badgeId, payload) {
+  const response = await apiClient.put(
+    `/gamification/badges/${encodeURIComponent(badgeId)}`,
+    payload
+  );
+  return unwrapResponse(response);
+}
+
+export async function manuallyAwardBadgeAdmin(badgeId, payload) {
+  const response = await apiClient.post(
+    `/gamification/badges/${encodeURIComponent(badgeId)}/award`,
+    payload
+  );
+  return unwrapResponse(response);
+}
+
+// ---------- Volunteer Management, Attendance & Certificates API ----------
+
+export async function getVolunteerOpportunities(params = {}) {
+  const response = await apiClient.get('/volunteers/opportunities', { params });
+  return unwrapResponse(response) || [];
+}
+
+export async function createVolunteerOpportunityAdmin(payload) {
+  const response = await apiClient.post('/volunteers/opportunities', payload);
+  return unwrapResponse(response);
+}
+
+export async function updateVolunteerOpportunityAdmin(oppId, payload) {
+  const response = await apiClient.put(
+    `/volunteers/opportunities/${encodeURIComponent(oppId)}`,
+    payload
+  );
+  return unwrapResponse(response);
+}
+
+export async function applyForVolunteerRole(oppId, payload) {
+  const response = await apiClient.post(
+    `/volunteers/opportunities/${encodeURIComponent(oppId)}/apply`,
+    payload
+  );
+  return unwrapResponse(response);
+}
+
+export async function getMyVolunteerApplications() {
+  const response = await apiClient.get('/volunteers/my');
+  return unwrapResponse(response) || [];
+}
+
+export async function respondVolunteerShiftAssignment(appId, decision) {
+  const response = await apiClient.patch(
+    `/volunteers/applications/${encodeURIComponent(appId)}/respond`,
+    { decision }
+  );
+  return unwrapResponse(response);
+}
+
+export async function getAdminVolunteerApplications(params = {}) {
+  const response = await apiClient.get('/volunteers/applications', { params });
+  return unwrapResponse(response);
+}
+
+export async function reviewVolunteerApplicationAdmin(appId, status, note = '') {
+  const response = await apiClient.patch(
+    `/volunteers/applications/${encodeURIComponent(appId)}/review`,
+    { status, note }
+  );
+  return unwrapResponse(response);
+}
+
+export async function assignVolunteerShiftAdmin(appId, payload) {
+  const response = await apiClient.patch(
+    `/volunteers/applications/${encodeURIComponent(appId)}/assign`,
+    payload
+  );
+  return unwrapResponse(response);
+}
+
+export async function checkInVolunteerRoster(appId) {
+  const response = await apiClient.post(
+    `/volunteers/applications/${encodeURIComponent(appId)}/check-in`
+  );
+  return unwrapResponse(response);
+}
+
+export async function checkOutVolunteerRoster(appId) {
+  const response = await apiClient.post(
+    `/volunteers/applications/${encodeURIComponent(appId)}/check-out`
+  );
+  return unwrapResponse(response);
+}
+
+export async function verifyVolunteerCompletionRoster(appId, payload = {}) {
+  const response = await apiClient.post(
+    `/volunteers/applications/${encodeURIComponent(appId)}/verify`,
+    payload
+  );
+  return unwrapResponse(response);
+}
+
+export async function correctVolunteerRecordAdmin(appId, payload) {
+  const response = await apiClient.patch(
+    `/volunteers/applications/${encodeURIComponent(appId)}/correct`,
+    payload
+  );
+  return unwrapResponse(response);
+}
+
+export async function issueVolunteerCertificateAdmin(appId, payload = {}) {
+  const response = await apiClient.post(
+    `/volunteers/applications/${encodeURIComponent(appId)}/certificate`,
+    payload
+  );
+  return unwrapResponse(response);
+}
+
+export async function downloadVolunteersCsvBlob(params = {}) {
+  const response = await apiClient.get('/volunteers/export', {
+    params,
+    responseType: 'blob',
+  });
+  const blob = new Blob([response.data], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.setAttribute(
+    'download',
+    `eventify-volunteers-${new Date().toISOString().slice(0, 10)}.csv`
+  );
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+// ---------- AI Modules API ----------
+
+export async function askAiAssistant(query) {
+  const response = await apiClient.post('/ai/assistant', { query });
+  return unwrapResponse(response);
+}
+
+export async function getAiFeedbackInsights(params = {}) {
+  const response = await apiClient.get('/ai/feedback-insights', { params });
+  return unwrapResponse(response);
+}
+
+export async function getAiPopularityOverview(eventId = 'All') {
+  const response = await apiClient.get('/ai/popularity', {
+    params: { eventId },
+  });
+  return unwrapResponse(response);
+}
+
+export async function predictEventPopularityAdmin(eventId) {
+  const response = await apiClient.post(
+    `/ai/popularity/predict/${encodeURIComponent(eventId)}`
+  );
+  return unwrapResponse(response);
+}
+
+export async function suggestAiSchedulesAdmin(payload) {
+  const response = await apiClient.post(
+    '/ai/schedule-optimizer/suggest',
+    payload
+  );
+  return unwrapResponse(response);
+}
+
+export async function applyAiScheduleSuggestionAdmin(payload) {
+  const response = await apiClient.post(
+    '/ai/schedule-optimizer/apply',
+    payload
+  );
+  return unwrapResponse(response);
+}
+
+// ---------- Enterprise Admin Analytics, Bulk Ops, Audit Logs & Dept Reports ----------
+
+export async function getAdvancedAnalyticsAdmin(params = {}) {
+  const response = await apiClient.get('/admin/analytics/advanced', { params });
+  return unwrapResponse(response);
+}
+
+export async function getDepartmentReportsAdmin(params = {}) {
+  const response = await apiClient.get('/admin/reports/departments', { params });
+  return unwrapResponse(response);
+}
+
+export async function downloadDepartmentReportsCsvBlob(params = {}) {
+  const response = await apiClient.get('/admin/reports/departments/export', {
+    params,
+    responseType: 'blob',
+  });
+  const blob = new Blob([response.data], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.setAttribute(
+    'download',
+    `eventify-department-reports-${new Date().toISOString().slice(0, 10)}.csv`
+  );
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+export async function getAuditLogsAdmin(params = {}) {
+  const response = await apiClient.get('/admin/audit-logs', { params });
+  return unwrapResponse(response);
+}
+
+export async function executeBulkOperationAdmin(payload) {
+  const response = await apiClient.post('/admin/bulk/execute', payload);
+  return unwrapResponse(response);
+}
+
+export async function getBulkJobsAdmin(limit = 15) {
+  const response = await apiClient.get('/admin/bulk/jobs', {
+    params: { limit },
+  });
+  return unwrapResponse(response) || [];
+}
+
+export async function getBulkJobByIdAdmin(jobId) {
+  const response = await apiClient.get(
+    `/admin/bulk/jobs/${encodeURIComponent(jobId)}`
+  );
+  return unwrapResponse(response);
+}
+
+export async function retryBulkJobAdmin(jobId) {
+  const response = await apiClient.post(
+    `/admin/bulk/jobs/${encodeURIComponent(jobId)}/retry`
+  );
+  return unwrapResponse(response);
+}
+
+export async function exportSelectedParticipantsCsvBlob(ids = []) {
+  const response = await apiClient.post(
+    '/admin/bulk/export',
+    { ids },
+    { responseType: 'blob' }
+  );
+  const blob = new Blob([response.data], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.setAttribute(
+    'download',
+    `eventify-selected-participants-${new Date().toISOString().slice(0, 10)}.csv`
+  );
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+
+
+
+

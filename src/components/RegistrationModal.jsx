@@ -22,6 +22,7 @@ import {
 } from '../data/initialData';
 import {
   getAvailableSeats,
+  joinEventWaitlist,
   registerStudentForEvent,
 } from '../services/eventService';
 import ParticipantFieldsGroup from './ParticipantFieldsGroup';
@@ -148,7 +149,8 @@ function validateParticipant(participant, requiredFields) {
   return errs;
 }
 
-function RegistrationWizard({ event, user, onClose, onSuccess }) {
+function RegistrationWizard({ event, user, mode = 'register', onClose, onSuccess }) {
+  const isWaitlist = mode === 'waitlist';
   const defaultType =
     event.registrationType === 'team' ? 'team' : 'individual';
   const initialMemberCount =
@@ -237,7 +239,7 @@ function RegistrationWizard({ event, user, onClose, onSuccess }) {
 
     if (step === 1) {
       const neededSeats = registrationType === 'team' ? minTeamSize : 1;
-      if (availableSeats < neededSeats) {
+      if (!isWaitlist && availableSeats < neededSeats) {
         setSubmitError(
           `Insufficient seats: ${availableSeats} seat(s) remaining, but ${neededSeats} required.`
         );
@@ -394,15 +396,29 @@ function RegistrationWizard({ event, user, onClose, onSuccess }) {
           };
 
     try {
-      const result = await registerStudentForEvent(event.id, payload);
+      const result = isWaitlist
+        ? await joinEventWaitlist(event.id, payload)
+        : await registerStudentForEvent(event.id, payload);
       if (!result.success) {
-        setSubmitError(result.message || 'Unable to complete registration.');
+        setSubmitError(
+          result.message ||
+            (isWaitlist
+              ? 'Unable to join waitlist.'
+              : 'Unable to complete registration.')
+        );
         return;
       }
 
-      setCompletedRegistration(result.registration);
+      const record = isWaitlist
+        ? {
+            ...result.entry,
+            id: result.entry?.waitlistCode || result.entry?.id,
+          }
+        : result.registration;
+
+      setCompletedRegistration(record);
       if (onSuccess) {
-        onSuccess(result.registration);
+        onSuccess(record);
       }
     } finally {
       setSubmitting(false);
@@ -427,7 +443,7 @@ function RegistrationWizard({ event, user, onClose, onSuccess }) {
               id="reg-modal-title"
               className="mt-1 truncate text-lg font-bold text-slate-900"
             >
-              Register for {event.title}
+              {isWaitlist ? 'Join Waitlist' : 'Register'} for {event.title}
             </h2>
             <p className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-slate-500">
               <span className="inline-flex items-center gap-1">
@@ -504,7 +520,7 @@ function RegistrationWizard({ event, user, onClose, onSuccess }) {
                 <CheckCircle2 className="h-8 w-8" />
               </div>
               <h3 className="mt-4 text-xl font-bold text-slate-900">
-                Registration Submitted!
+                {isWaitlist ? 'Added to Smart Waitlist!' : 'Registration Submitted!'}
               </h3>
               <p className="mx-auto mt-1.5 max-w-md text-sm text-slate-600">
                 Your registration for{' '}
@@ -518,7 +534,9 @@ function RegistrationWizard({ event, user, onClose, onSuccess }) {
 
               <div className="mx-auto mt-6 max-w-md rounded-2xl border border-slate-200 bg-slate-50/80 p-4 text-left text-xs">
                 <div className="flex items-center justify-between border-b border-slate-200 pb-2.5">
-                  <span className="text-slate-500">Registration ID</span>
+                  <span className="text-slate-500">
+                    {isWaitlist ? 'Waitlist ID' : 'Registration ID'}
+                  </span>
                   <code className="rounded bg-white px-2 py-0.5 font-mono font-bold text-indigo-700 ring-1 ring-slate-200">
                     {completedRegistration.id}
                   </code>
@@ -1117,7 +1135,11 @@ function RegistrationWizard({ event, user, onClose, onSuccess }) {
                     ) : (
                       <CheckCircle2 className="h-4 w-4" />
                     )}
-                    {submitting ? 'Submitting...' : 'Submit Registration'}
+                    {submitting
+                      ? 'Submitting...'
+                      : isWaitlist
+                        ? 'Join Waitlist'
+                        : 'Submit Registration'}
                   </button>
                 )}
               </div>
@@ -1133,6 +1155,7 @@ export default function RegistrationModal({
   isOpen,
   event,
   user,
+  mode = 'register',
   onClose,
   onSuccess,
 }) {
@@ -1140,9 +1163,10 @@ export default function RegistrationModal({
 
   return (
     <RegistrationWizard
-      key={`${event.id}-${user?.email || 'guest'}`}
+      key={`${mode}-${event.id}-${user?.email || 'guest'}`}
       event={event}
       user={user}
+      mode={mode}
       onClose={onClose}
       onSuccess={onSuccess}
     />

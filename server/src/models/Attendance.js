@@ -137,5 +137,7 @@ attendanceSchema.index(
   { eventId: 1, registrationId: 1, participantEmail: 1 },
   { unique: true }
 );
+attendanceSchema.index({ eventId: 1, status: 1, checkedInAt: -1 });
+attendanceSchema.index({ department: 1, status: 1 });
 
 export const Attendance = mongoose.model('Attendance', attendanceSchema);

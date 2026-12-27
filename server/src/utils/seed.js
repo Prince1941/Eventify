@@ -3,6 +3,8 @@ import { Event } from '../models/Event.js';
 import { Notification } from '../models/Notification.js';
 import { Registration } from '../models/Registration.js';
 import { User } from '../models/User.js';
+import { Venue } from '../models/Venue.js';
+import { ensureGamificationSeeded } from '../services/gamificationService.js';
 import { ensureActivePassForRegistration } from '../services/passService.js';
 
 const DEFAULT_REQUIRED_FIELDS = [
@@ -16,6 +18,7 @@ const DEFAULT_REQUIRED_FIELDS = [
 ];
 
 export async function seedDatabaseIfEmpty() {
+  await ensureGamificationSeeded();
   const userCount = await User.countDocuments();
   let demoStudent = await User.findOne({ email: 'student@eventify.com' });
   let demoAdmin = await User.findOne({ email: 'admin@eventify.com' });
@@ -226,5 +229,51 @@ export async function seedDatabaseIfEmpty() {
         relatedRegistrationId: reg._id,
       });
     }
+  }
+
+  const venueCount = await Venue.countDocuments();
+  if (venueCount === 0) {
+    await Venue.create([
+      {
+        name: 'Main Innovation Auditorium',
+        building: 'Academic Block A',
+        location: 'Ground Floor, Central Wing',
+        capacity: 350,
+        equipment: ['4K Laser Projector', 'Line-Array PA System', 'Dual Wireless Mics', 'Live Stream Rig'],
+        facilities: ['Air Conditioning', 'Wheelchair Accessible', 'Backstage Green Room', 'High-Speed Wi-Fi'],
+        status: 'active',
+        createdBy: demoAdmin?._id || null,
+      },
+      {
+        name: 'CS Seminar Hall B-204',
+        building: 'Computer Science Block',
+        location: '2nd Floor, East Corridor',
+        capacity: 120,
+        equipment: ['Smart Interactive Board', 'Podium Mic', 'Dual Projectors'],
+        facilities: ['Air Conditioning', 'High-Speed Wi-Fi', 'Power Outlets at Every Row'],
+        status: 'active',
+        createdBy: demoAdmin?._id || null,
+      },
+      {
+        name: 'Open Air Amphitheatre',
+        building: 'Campus Plaza',
+        location: 'Central Lawn',
+        capacity: 500,
+        equipment: ['Stage Truss Lighting', 'Outdoor Sound Console'],
+        facilities: ['Open Air Seating', 'Food Stall Perimeter', 'Night Floodlights'],
+        status: 'active',
+        createdBy: demoAdmin?._id || null,
+      },
+      {
+        name: 'Indoor Sports Complex',
+        building: 'Sports & Recreation Center',
+        location: 'North Campus',
+        capacity: 200,
+        equipment: ['Digital Scoreboard', 'Referee Sound System'],
+        facilities: ['Locker Rooms', 'First Aid Station', 'Spectator Gallery'],
+        status: 'active',
+        createdBy: demoAdmin?._id || null,
+      },
+    ]);
   }
 }

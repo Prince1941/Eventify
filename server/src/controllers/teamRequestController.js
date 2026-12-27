@@ -8,7 +8,7 @@ import {
 import { sendSuccess } from '../utils/apiResponse.js';
 
 export const getEventTeamRequests = asyncHandler(async (req, res) => {
-  const items = await listTeamRequests(req.params.eventId);
+  const items = await listTeamRequests(req.params.eventId, req.user);
   return sendSuccess(res, {
     status: 200,
     message: 'Team matching requests loaded.',

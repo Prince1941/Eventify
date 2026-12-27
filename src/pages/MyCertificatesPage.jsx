@@ -208,6 +208,12 @@ export default function MyCertificatesPage() {
                               Team: {cert.teamName}
                             </span>
                           )}
+                          {cert.certificateCategory === 'volunteer' && (
+                            <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                              Volunteer
+                              {cert.volunteerRole ? `: ${cert.volunteerRole}` : ''}
+                            </span>
+                          )}
                         </div>
 
                         <p className="text-sm font-bold text-slate-900">

@@ -1,15 +1,30 @@
 import {
+  Activity,
   Award,
+  BarChart3,
   Bell,
+  Bot,
+  Building,
+  Building2,
+  Calendar,
+  CalendarClock,
   CalendarDays,
   CalendarPlus,
   ClipboardCheck,
   ClipboardList,
   Compass,
+  Heart,
+  HeartHandshake,
+  Layers,
   LayoutDashboard,
+  Megaphone,
+  MessageSquare,
   QrCode,
   ScanLine,
   ShieldCheck,
+  Sparkles,
+  TrendingUp,
+  Trophy,
   UserCheck,
   Users,
 } from 'lucide-react';
@@ -49,6 +64,46 @@ const STUDENT_NAV = [
     icon: Users,
   },
   {
+    to: '/student/calendar',
+    label: 'My Calendar',
+    icon: Calendar,
+  },
+  {
+    to: '/student/wishlist',
+    label: 'Wishlist',
+    icon: Heart,
+  },
+  {
+    to: '/student/feedback',
+    label: 'Feedback',
+    icon: MessageSquare,
+  },
+  {
+    to: '/student/leaderboard',
+    label: 'Leaderboard',
+    icon: Trophy,
+  },
+  {
+    to: '/student/badges',
+    label: 'Achievement Badges',
+    icon: Award,
+  },
+  {
+    to: '/student/volunteers',
+    label: 'Volunteering',
+    icon: HeartHandshake,
+  },
+  {
+    to: '/announcements',
+    label: 'Announcements',
+    icon: Megaphone,
+  },
+  {
+    to: '/assistant',
+    label: 'Eventify Assistant',
+    icon: Bot,
+  },
+  {
     to: '/notifications',
     label: 'Notifications',
     icon: Bell,
@@ -61,6 +116,26 @@ const ADMIN_NAV = [
     label: 'Dashboard',
     icon: LayoutDashboard,
     end: true,
+  },
+  {
+    to: '/admin/analytics',
+    label: 'Advanced Analytics',
+    icon: BarChart3,
+  },
+  {
+    to: '/admin/bulk',
+    label: 'Bulk Operations',
+    icon: Layers,
+  },
+  {
+    to: '/admin/logs',
+    label: 'Activity Logs',
+    icon: Activity,
+  },
+  {
+    to: '/admin/reports/departments',
+    label: 'Department Reports',
+    icon: Building,
   },
   {
     to: '/admin/events',
@@ -88,6 +163,56 @@ const ADMIN_NAV = [
     icon: Award,
   },
   {
+    to: '/admin/venues',
+    label: 'Venue Booking',
+    icon: Building2,
+  },
+  {
+    to: '/admin/announcements',
+    label: 'Announcements',
+    icon: Megaphone,
+  },
+  {
+    to: '/admin/feedback',
+    label: 'Feedback & Ratings',
+    icon: MessageSquare,
+  },
+  {
+    to: '/admin/leaderboard',
+    label: 'Leaderboard & Points',
+    icon: Trophy,
+  },
+  {
+    to: '/admin/badges',
+    label: 'Manage Badges',
+    icon: Award,
+  },
+  {
+    to: '/admin/volunteers',
+    label: 'Volunteer Roster',
+    icon: HeartHandshake,
+  },
+  {
+    to: '/assistant',
+    label: 'Eventify Assistant',
+    icon: Bot,
+  },
+  {
+    to: '/admin/ai-feedback',
+    label: 'Feedback Insights',
+    icon: Sparkles,
+  },
+  {
+    to: '/admin/ai-popularity',
+    label: 'Popularity Predictions',
+    icon: TrendingUp,
+  },
+  {
+    to: '/admin/ai-schedule',
+    label: 'Schedule Optimizer',
+    icon: CalendarClock,
+  },
+  {
     to: '/events',
     label: 'All Campus Events',
     icon: CalendarDays,
@@ -111,9 +236,24 @@ const ORGANIZER_NAV = [
     icon: UserCheck,
   },
   {
+    to: '/admin/volunteers',
+    label: 'Volunteer Verification',
+    icon: HeartHandshake,
+  },
+  {
     to: '/events',
     label: 'All Campus Events',
     icon: CalendarDays,
+  },
+  {
+    to: '/announcements',
+    label: 'Announcements',
+    icon: Megaphone,
+  },
+  {
+    to: '/assistant',
+    label: 'Eventify Assistant',
+    icon: Bot,
   },
   {
     to: '/notifications',

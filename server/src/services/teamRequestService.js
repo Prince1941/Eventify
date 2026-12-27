@@ -2,16 +2,27 @@ import { ApiError } from '../middleware/errorMiddleware.js';
 import { TeamRequest } from '../models/TeamRequest.js';
 import { findEventByIdOrLegacy } from './eventService.js';
 
-export async function listTeamRequests(eventIdParam) {
+export async function listTeamRequests(eventIdParam, requester = null) {
   const event = await findEventByIdOrLegacy(eventIdParam);
   if (!event) {
     throw new ApiError(404, 'Event not found.');
   }
 
-  return TeamRequest.find({
+  const rows = await TeamRequest.find({
     eventId: event._id,
     status: { $ne: 'closed' },
   }).sort({ createdAt: -1 });
+
+  const isAdmin = requester?.role === 'admin';
+  const requesterId = requester?._id?.toString();
+
+  return rows.map((row) => {
+    const json = row.toJSON();
+    if (!isAdmin && json.userId !== requesterId) {
+      delete json.authorEmail;
+    }
+    return json;
+  });
 }
 
 export async function createTeamRequest(eventIdParam, user, body = {}) {

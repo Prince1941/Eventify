@@ -91,6 +91,10 @@ const userSchema = new mongoose.Schema(
       of: Number,
       default: {},
     },
+    leaderboardPrivacy: {
+      showName: { type: Boolean, default: true },
+      showDepartment: { type: Boolean, default: true },
+    },
   },
   {
     timestamps: true,

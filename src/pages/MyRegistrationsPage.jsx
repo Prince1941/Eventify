@@ -16,10 +16,13 @@ import { Link } from 'react-router-dom';
 import EventPassModal from '../components/EventPassModal';
 import Toast from '../components/Toast';
 import {
+  acceptWaitlistOffer,
   cancelStudentRegistration,
+  declineWaitlistEntry,
   getAllEvents,
   getMyCertificates,
   getMyRegistrations,
+  getMyWaitlist,
   getRegistrationPass,
   isActiveRegistrationStatus,
 } from '../services/eventService';
@@ -41,6 +44,7 @@ function formatDate(isoString) {
 export default function MyRegistrationsPage() {
   const [events, setEvents] = useState([]);
   const [registrations, setRegistrations] = useState([]);
+  const [waitlist, setWaitlist] = useState([]);
   const [certificates, setCertificates] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -53,14 +57,16 @@ export default function MyRegistrationsPage() {
   const refreshData = useCallback(async () => {
     try {
       setLoadError('');
-      const [eventsList, myRegs, myCerts] = await Promise.all([
+      const [eventsList, myRegs, myCerts, myWait] = await Promise.all([
         getAllEvents(),
         getMyRegistrations(true),
         getMyCertificates().catch(() => []),
+        getMyWaitlist().catch(() => []),
       ]);
       setEvents(eventsList);
       setRegistrations(myRegs);
       setCertificates(myCerts);
+      setWaitlist(Array.isArray(myWait) ? myWait : []);
     } catch (err) {
       setLoadError(err.message || 'Unable to load your registrations.');
     } finally {
@@ -165,6 +171,97 @@ export default function MyRegistrationsPage() {
         <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
           {loadError}
         </div>
+      )}
+
+      {waitlist.filter((w) => ['waiting', 'offered'].includes(w.status)).length >
+        0 && (
+        <section className="space-y-3 rounded-2xl border border-indigo-200 bg-indigo-50/50 p-5">
+          <h2 className="text-sm font-bold text-indigo-950">
+            Active Waitlist Queue &amp; Seat Offers
+          </h2>
+          <div className="space-y-2.5">
+            {waitlist
+              .filter((w) => ['waiting', 'offered'].includes(w.status))
+              .map((w) => (
+                <div
+                  key={w.id}
+                  className="flex flex-col justify-between gap-3 rounded-xl border border-indigo-100 bg-white p-4 sm:flex-row sm:items-center"
+                >
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <code className="rounded bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold">
+                        {w.waitlistCode}
+                      </code>
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize ${
+                          w.status === 'offered'
+                            ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
+                            : 'bg-amber-50 text-amber-800 ring-1 ring-amber-200'
+                        }`}
+                      >
+                        {w.status === 'offered'
+                          ? 'Seat Offered — Action Required'
+                          : `Waiting (Position #${w.position || 1})`}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-sm font-bold text-slate-900">
+                      {w.event?.title || 'Event'}
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      {w.registrationType} • {w.participantCount} participant(s)
+                      {w.offerExpiresAt && w.status === 'offered'
+                        ? ` • Offer expires ${new Date(w.offerExpiresAt).toLocaleString()}`
+                        : ''}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap gap-2">
+                    {w.status === 'offered' && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            await acceptWaitlistOffer(w.id);
+                            await refreshData();
+                            setToast({
+                              type: 'success',
+                              title: 'Waitlist Offer Accepted',
+                              message:
+                                'Your registration has been created cleanly.',
+                            });
+                          } catch (err) {
+                            setToast({
+                              type: 'error',
+                              title: 'Offer Expired / Error',
+                              message: err.message,
+                            });
+                          }
+                        }}
+                        className="rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+                      >
+                        Accept Seat Offer
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await declineWaitlistEntry(w.id);
+                        await refreshData();
+                        setToast({
+                          type: 'info',
+                          title: 'Removed from Waitlist',
+                          message: `Removed ${w.waitlistCode} from waitlist.`,
+                        });
+                      }}
+                      className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                    >
+                      {w.status === 'offered' ? 'Decline' : 'Leave Waitlist'}
+                    </button>
+                  </div>
+                </div>
+              ))}
+          </div>
+        </section>
       )}
 
       {loading ? (

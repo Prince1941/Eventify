@@ -4,6 +4,8 @@ import { Event } from '../models/Event.js';
 import { EventPass } from '../models/EventPass.js';
 import { Registration } from '../models/Registration.js';
 import { findEventByIdOrLegacy } from './eventService.js';
+import { recordAuditLog } from './auditLogService.js';
+import { recordAttendanceEngagement } from './gamificationService.js';
 import { notifyAllAdmins } from './notificationService.js';
 import {
   assertCanManageEventAttendance,
@@ -415,6 +417,13 @@ export async function markAttendance(eventIdParam, body = {}, actorUser) {
     await pass.save();
   }
 
+  if (isPresentStatus(status)) {
+    await recordAttendanceEngagement({
+      eventId: event._id,
+      participantEmail,
+    });
+  }
+
   // Record audit notification for admins when manual attendance override is performed
   await notifyAllAdmins({
     type: 'attendance',
@@ -427,6 +436,16 @@ export async function markAttendance(eventIdParam, body = {}, actorUser) {
     relatedRegistrationId: reg._id,
     isCritical: true,
     sendEmail: false,
+  });
+
+  await recordAuditLog({
+    actor: actorUser,
+    actionType: 'ATTENDANCE_CORRECTED',
+    targetType: 'attendance',
+    targetId: record._id.toString(),
+    outcome: 'success',
+    reason,
+    after: { eventId: event._id.toString(), participantEmail, status, method: 'manual' },
   });
 
   return record;

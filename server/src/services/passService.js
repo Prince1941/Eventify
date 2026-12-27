@@ -10,6 +10,7 @@ import {
   createAndDispatchNotification,
   notifyAllAdmins,
 } from './notificationService.js';
+import { recordAttendanceEngagement } from './gamificationService.js';
 
 function getEncryptionKey() {
   const { jwtSecret } = getEnv();
@@ -733,6 +734,11 @@ export async function verifyAndCheckInPass(body = {}, actorUser) {
       usn: person.usn || '',
       checkedInAt: now,
       checkedInBy: actorUser._id,
+    });
+
+    await recordAttendanceEngagement({
+      eventId: targetEvent._id,
+      participantEmail: email,
     });
   }
 

@@ -164,7 +164,17 @@ export default function CertificatePreviewModal({ certificate, onClose }) {
                 <div className="mx-auto mt-2.5 h-0.5 w-56 bg-gradient-to-r from-transparent via-indigo-400 to-transparent" />
 
                 <p className="mx-auto mt-5 max-w-xl text-sm leading-relaxed text-slate-700">
-                  for active participation and verified attendance in{' '}
+                  {certificate.certificateCategory === 'volunteer' ? (
+                    <>
+                      for dedicated service as{' '}
+                      <strong className="text-indigo-700">
+                        Volunteer ({certificate.volunteerRole || 'Event Volunteer'})
+                      </strong>{' '}
+                      at{' '}
+                    </>
+                  ) : (
+                    'for active participation and verified attendance in '
+                  )}
                   <strong className="text-slate-900">
                     &ldquo;{eventDoc?.title || 'Campus Event'}&rdquo;
                   </strong>

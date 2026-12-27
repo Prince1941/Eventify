@@ -5,8 +5,10 @@ import { Certificate } from '../models/Certificate.js';
 import { Event } from '../models/Event.js';
 import { Registration } from '../models/Registration.js';
 import { User } from '../models/User.js';
+import { VolunteerApplication } from '../models/VolunteerApplication.js';
 import { generateCertificatePdfBuffer } from './certificatePdfService.js';
 import { findEventByIdOrLegacy } from './eventService.js';
+import { recordAuditLog } from './auditLogService.js';
 import { createAndDispatchNotification } from './notificationService.js';
 import { findRegistrationByIdOrCode } from './registrationService.js';
 
@@ -234,6 +236,7 @@ export async function issueCertificate(eventIdParam, body = {}, adminUser) {
     const existing = await Certificate.findOne({
       eventId: event._id,
       recipientEmail: email,
+      certificateCategory: 'participant',
     });
 
     if (existing) {
@@ -321,6 +324,14 @@ export async function issueCertificate(eventIdParam, body = {}, adminUser) {
     }
 
     issued.push(cert);
+    await recordAuditLog({
+      actor: adminUser,
+      actionType: 'CERTIFICATE_GENERATED',
+      targetType: 'certificate',
+      targetId: cert._id.toString(),
+      outcome: 'success',
+      after: { certificateCode, certificateCategory: 'participant', manualException: cert.manualException },
+    });
   }
 
   if (body.issueAll && targets.length > 0 && issued.length === 0 && skippedDuplicates.length === 0) {
@@ -501,6 +512,17 @@ export async function revokeCertificate(certificateIdParam, body = {}, adminUser
   });
   await cert.save();
 
+  await recordAuditLog({
+    actor: adminUser,
+    actionType: 'CERTIFICATE_REVOKED',
+    targetType: 'certificate',
+    targetId: cert._id.toString(),
+    outcome: 'success',
+    reason,
+    before: { status: 'active' },
+    after: { status: 'revoked', certificateCode: cert.certificateCode },
+  });
+
   if (cert.userId) {
     const event = await Event.findById(cert.eventId);
     await createAndDispatchNotification({
@@ -527,35 +549,51 @@ export async function reissueCertificate(certificateIdParam, body = {}, adminUse
     throw new ApiError(404, 'Certificate not found.');
   }
 
-  const [event, reg, att] = await Promise.all([
-    Event.findById(cert.eventId),
-    Registration.findById(cert.registrationId),
-    Attendance.findOne({
-      eventId: cert.eventId,
-      registrationId: cert.registrationId,
-      participantEmail: cert.recipientEmail.toLowerCase(),
-    }),
-  ]);
+  const event = await Event.findById(cert.eventId);
 
-  if (!reg || reg.status !== 'approved') {
-    throw new ApiError(
-      403,
-      'Cannot reissue certificate because the registration is not approved.'
+  if (cert.certificateCategory === 'volunteer') {
+    const volApp = await VolunteerApplication.findById(
+      cert.volunteerApplicationId
     );
+    if (!volApp || !volApp.completionVerified || volApp.status !== 'completed') {
+      throw new ApiError(
+        403,
+        'Cannot reissue volunteer certificate because completion is not verified.'
+      );
+    }
+  } else {
+    const [reg, att] = await Promise.all([
+      Registration.findById(cert.registrationId),
+      Attendance.findOne({
+        eventId: cert.eventId,
+        registrationId: cert.registrationId,
+        participantEmail: cert.recipientEmail.toLowerCase(),
+      }),
+    ]);
+
+    if (!reg || reg.status !== 'approved') {
+      throw new ApiError(
+        403,
+        'Cannot reissue certificate because the registration is not approved.'
+      );
+    }
+
+    const attended = Boolean(att && VALID_ATTENDANCE_STATUSES.includes(att.status));
+    const manualException = Boolean(
+      body.manualException || cert.manualException
+    );
+
+    if (!attended && !manualException) {
+      throw new ApiError(
+        403,
+        'Participant has no valid attendance record. Mark attendance or authorize a manual exception.'
+      );
+    }
   }
 
-  const attended = Boolean(att && VALID_ATTENDANCE_STATUSES.includes(att.status));
-  const manualException = Boolean(body.manualException || cert.manualException);
   const reason =
     String(body.reason || body.exceptionReason || '').trim() ||
     'Certificate reissued by administrator';
-
-  if (!attended && !manualException) {
-    throw new ApiError(
-      403,
-      'Participant has no valid attendance record. Mark attendance or authorize a manual exception.'
-    );
-  }
 
   const newCode = await generateCertificateCode();
   const now = new Date();
@@ -578,6 +616,16 @@ export async function reissueCertificate(certificateIdParam, body = {}, adminUse
     timestamp: now,
   });
   await cert.save();
+
+  await recordAuditLog({
+    actor: adminUser,
+    actionType: 'CERTIFICATE_REISSUED',
+    targetType: 'certificate',
+    targetId: cert._id.toString(),
+    outcome: 'success',
+    reason,
+    after: { certificateCode: newCode, status: 'active' },
+  });
 
   if (cert.userId) {
     await createAndDispatchNotification({
@@ -658,6 +706,8 @@ export async function verifyCertificatePublic(certificateCodeParam) {
     valid: cert.status === 'active',
     status: cert.status,
     certificateCode: cert.certificateCode,
+    certificateCategory: cert.certificateCategory || 'participant',
+    volunteerRole: cert.volunteerRole || '',
     title: cert.title,
     recipientName: cert.recipientName,
     eventTitle: eventDoc?.title || 'Campus Event',
