@@ -18,6 +18,7 @@ import attendanceRoutes from './routes/attendanceRoutes.js';
 import authRoutes from './routes/authRoutes.js';
 import calendarRoutes from './routes/calendarRoutes.js';
 import certificateRoutes from './routes/certificateRoutes.js';
+import collegeRoutes from './routes/collegeRoutes.js';
 import eventRoutes from './routes/eventRoutes.js';
 import feedbackRoutes from './routes/feedbackRoutes.js';
 import gamificationRoutes from './routes/gamificationRoutes.js';
@@ -106,6 +107,7 @@ export function createApp() {
   app.use('/api/auth/reset-password', authLimiter);
   app.use('/api/auth/change-password', authLimiter);
   app.use('/api/auth', authRoutes);
+  app.use('/api/colleges', collegeRoutes);
   app.use('/api/events', eventRoutes);
   app.use('/api/registrations', registrationRoutes);
   app.use('/api/analytics', analyticsRoutes);

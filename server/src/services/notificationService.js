@@ -14,6 +14,7 @@ export const DEFAULT_PREFERENCES = {
 export const LOCKED_CRITICAL_CATEGORIES = [
   'registration',
   'approval',
+  'college_submission',
   'pass',
   'security',
   'event_cancellation',
@@ -60,6 +61,8 @@ export async function createAndDispatchNotification({
   actionLabel = 'View Details',
   relatedEventId = null,
   relatedRegistrationId = null,
+  relatedSubmissionId = null,
+  metadata = null,
   eventKey = undefined,
   isCritical = false,
   eventDoc = null,
@@ -100,6 +103,8 @@ export async function createAndDispatchNotification({
       eventKey: eventKey || undefined,
       relatedEventId,
       relatedRegistrationId,
+      relatedSubmissionId,
+      metadata,
       emailDelivery: { status: 'not_requested', to: user.email },
     });
   } catch (err) {

@@ -1,4 +1,6 @@
 import {
+  BellRing,
+  Building2,
   CalendarDays,
   CheckCircle2,
   ClipboardList,
@@ -31,6 +33,7 @@ import AdminSectionNav from '../components/AdminSectionNav';
 import StatsCard from '../components/StatsCard';
 import Toast from '../components/Toast';
 import { useAuth } from '../context/AuthContext';
+import { adminListCollegeSubmissions } from '../services/collegeService';
 import {
   getAllEvents,
   getAllParticipantsFromRegistration,
@@ -59,6 +62,8 @@ export default function AdminDashboard() {
   const [events, setEvents] = useState([]);
   const [registrations, setRegistrations] = useState([]);
   const [recAnalytics, setRecAnalytics] = useState(null);
+  const [pendingCollegeSubmissions, setPendingCollegeSubmissions] = useState([]);
+  const [pendingCollegeCount, setPendingCollegeCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [showLegacyBanner, setShowLegacyBanner] = useState(() =>
@@ -70,14 +75,24 @@ export default function AdminDashboard() {
   const loadDashboardData = useCallback(async () => {
     try {
       setLoadError('');
-      const [eventsList, regsList, recStats] = await Promise.all([
+      const [eventsList, regsList, recStats, pendingCols] = await Promise.all([
         getAllEvents(),
         getAllRegistrationsAdmin(),
         getRecommendationAnalytics().catch(() => null),
+        adminListCollegeSubmissions({ status: 'pending', limit: 5 }).catch(
+          () => ({ items: [], pagination: { total: 0 } })
+        ),
       ]);
       setEvents(eventsList);
       setRegistrations(regsList);
       setRecAnalytics(recStats);
+      setPendingCollegeSubmissions(
+        Array.isArray(pendingCols?.items) ? pendingCols.items : []
+      );
+      setPendingCollegeCount(
+        Number(pendingCols?.pagination?.total) ||
+          (pendingCols?.items?.length || 0)
+      );
     } catch (err) {
       setLoadError(err.message || 'Unable to load dashboard analytics.');
     } finally {
@@ -275,6 +290,13 @@ export default function AdminDashboard() {
             Eventify Assistant
           </Link>
           <Link
+            to="/admin/colleges"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 sm:text-sm"
+          >
+            <Building2 className="h-4 w-4 text-indigo-600" />
+            College Management
+          </Link>
+          <Link
             to="/admin/ai-schedule"
             className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 sm:text-sm"
           >
@@ -355,6 +377,67 @@ export default function AdminDashboard() {
         <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
           {loadError}
         </div>
+      )}
+
+      {pendingCollegeSubmissions.length > 0 && (
+        <section className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 shadow-2xs sm:p-5">
+          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+            <div className="flex items-start gap-3">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-white">
+                <BellRing className="h-4 w-4" />
+              </div>
+              <div>
+                <h2 className="text-sm font-bold text-amber-950">
+                  New College Submitted — {pendingCollegeCount} Pending Review
+                </h2>
+                <p className="text-xs text-amber-800">
+                  Students submitted unlisted institutions awaiting directory verification.
+                </p>
+              </div>
+            </div>
+            <Link
+              to="/admin/colleges?tab=pending"
+              className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-xl bg-amber-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-amber-700 sm:self-center"
+            >
+              Review All Submissions
+            </Link>
+          </div>
+
+          <div className="mt-3 divide-y divide-amber-200/70 rounded-xl border border-amber-200/80 bg-white">
+            {pendingCollegeSubmissions.map((sub) => (
+              <div
+                key={sub.id}
+                className="flex flex-col justify-between gap-2 px-4 py-3 sm:flex-row sm:items-center"
+              >
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-slate-900 sm:text-sm">
+                    {sub.submittedName}{' '}
+                    <span className="ml-1 font-normal text-slate-500">
+                      ({sub.city}, {sub.state})
+                    </span>
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-slate-500">
+                    Submitted by{' '}
+                    {sub.submittedBy
+                      ? `${sub.submittedBy.name} (${sub.submittedBy.email})`
+                      : 'Student'}{' '}
+                    on{' '}
+                    {sub.createdAt
+                      ? new Date(sub.createdAt).toLocaleString()
+                      : 'Recently'}{' '}
+                    • ID: <span className="font-mono">{sub.id}</span>
+                  </p>
+                </div>
+                <Link
+                  to={`/admin/colleges?tab=pending&submissionId=${encodeURIComponent(sub.id)}`}
+                  className="inline-flex shrink-0 items-center gap-1 self-start rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100 sm:self-center"
+                >
+                  Review College
+                </Link>
+              </div>
+            ))}
+          </div>
+        </section>
       )}
 
       {loading && events.length === 0 ? (

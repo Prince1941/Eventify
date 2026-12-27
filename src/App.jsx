@@ -4,8 +4,6 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import Layout from './components/Layout';
 import ProtectedRoute from './components/ProtectedRoute';
 import { AuthProvider, useAuth } from './context/AuthContext';
-
-// Route-level code splitting for fast initial bundle load
 const LoginPage = lazy(() => import('./pages/LoginPage'));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 const UnauthorizedPage = lazy(() => import('./pages/UnauthorizedPage'));
@@ -39,6 +37,7 @@ const AdminDepartmentReportsPage = lazy(() => import('./pages/AdminDepartmentRep
 const ManageEvents = lazy(() => import('./pages/ManageEvents'));
 const ManageRegistrations = lazy(() => import('./pages/ManageRegistrations'));
 const AdminCertificatesPage = lazy(() => import('./pages/AdminCertificatesPage'));
+const AdminCollegesPage = lazy(() => import('./pages/AdminCollegesPage'));
 const AdminVenuesPage = lazy(() => import('./pages/AdminVenuesPage'));
 const AdminAnnouncementsPage = lazy(() => import('./pages/AdminAnnouncementsPage'));
 const AdminFeedbackPage = lazy(() => import('./pages/AdminFeedbackPage'));
@@ -175,6 +174,10 @@ export default function App() {
                   <Route
                     path="/admin/certificates"
                     element={<AdminCertificatesPage />}
+                  />
+                  <Route
+                    path="/admin/colleges"
+                    element={<AdminCollegesPage />}
                   />
                   <Route path="/admin/venues" element={<AdminVenuesPage />} />
                   <Route

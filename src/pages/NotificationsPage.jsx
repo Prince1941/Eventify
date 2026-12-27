@@ -29,6 +29,7 @@ const CATEGORY_OPTIONS = [
   { value: 'All', label: 'All Categories' },
   { value: 'registration', label: 'Registrations' },
   { value: 'approval', label: 'Approvals & Rejections' },
+  { value: 'college_submission', label: 'College Submissions' },
   { value: 'team', label: 'Team Updates' },
   { value: 'reminder', label: 'Event Reminders' },
   { value: 'event_update', label: 'Event Changes' },
@@ -41,6 +42,7 @@ const CATEGORY_OPTIONS = [
 const CATEGORY_BADGES = {
   registration: 'bg-indigo-50 text-indigo-700',
   approval: 'bg-emerald-50 text-emerald-700',
+  college_submission: 'bg-amber-50 text-amber-800',
   team: 'bg-violet-50 text-violet-700',
   reminder: 'bg-amber-50 text-amber-800',
   event_update: 'bg-sky-50 text-sky-700',

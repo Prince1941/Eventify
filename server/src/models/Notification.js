@@ -42,6 +42,7 @@ const notificationSchema = new mongoose.Schema(
         'badge',
         'volunteer',
         'leaderboard',
+        'COLLEGE_SUBMISSION',
         'info',
       ],
       default: 'info',
@@ -51,6 +52,7 @@ const notificationSchema = new mongoose.Schema(
       enum: [
         'registration',
         'approval',
+        'college_submission',
         'team',
         'event_update',
         'reminder',
@@ -117,6 +119,16 @@ const notificationSchema = new mongoose.Schema(
     relatedRegistrationId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Registration',
+      default: null,
+    },
+    relatedSubmissionId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'CollegeSubmission',
+      default: null,
+      index: true,
+    },
+    metadata: {
+      type: mongoose.Schema.Types.Mixed,
       default: null,
     },
     emailDelivery: {

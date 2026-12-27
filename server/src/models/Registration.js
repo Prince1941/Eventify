@@ -9,6 +9,14 @@ const participantSubSchema = new mongoose.Schema(
     department: { type: String, default: '', trim: true },
     academicYear: { type: String, default: '', trim: true },
     college: { type: String, default: '', trim: true },
+    collegeId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'College',
+      default: null,
+    },
+    state: { type: String, default: '', trim: true },
+    city: { type: String, default: '', trim: true },
+    collegeVerificationStatus: { type: String, default: '', trim: true },
   },
   { _id: false }
 );

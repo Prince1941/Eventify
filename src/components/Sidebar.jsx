@@ -163,6 +163,11 @@ const ADMIN_NAV = [
     icon: Award,
   },
   {
+    to: '/admin/colleges',
+    label: 'College Management',
+    icon: Building2,
+  },
+  {
     to: '/admin/venues',
     label: 'Venue Booking',
     icon: Building2,
