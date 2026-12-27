@@ -45,6 +45,34 @@ async function generateUniqueRegCode() {
   return `REG-${year}-${Date.now().toString().slice(-6)}`;
 }
 
+async function enrichParticipantsCollegeMetadata(participants = []) {
+  const emails = Array.from(
+    new Set(
+      participants
+        .map((p) => String(p?.email || '').trim().toLowerCase())
+        .filter(Boolean)
+    )
+  );
+  if (emails.length === 0) return participants;
+
+  const users = await User.find({ email: { $in: emails } })
+    .select('email collegeId collegeName state city collegeVerificationStatus')
+    .lean();
+  const userByEmail = new Map(users.map((u) => [u.email, u]));
+
+  return participants.map((p) => {
+    const matched = userByEmail.get(String(p.email || '').trim().toLowerCase());
+    if (!matched) return p;
+    return {
+      ...p,
+      collegeId: matched.collegeId || null,
+      state: matched.state || '',
+      city: matched.city || '',
+      collegeVerificationStatus: matched.collegeVerificationStatus || '',
+    };
+  });
+}
+
 function getAllParticipantsFromDoc(reg) {
   if (reg.registrationType === 'team') {
     return [reg.teamLeader, ...(reg.members || [])].filter(Boolean);
@@ -217,12 +245,18 @@ export async function submitRegistration(eventIdParam, studentUser, body = {}) {
       }
     }
 
+    const [enrichedLeader, ...enrichedMembers] =
+      await enrichParticipantsCollegeMetadata([
+        leaderValidation.normalized,
+        ...normalizedMembers,
+      ]);
+
     normalizedPayload = {
       registrationType: 'team',
       teamName,
       teamDescription,
-      teamLeader: leaderValidation.normalized,
-      members: normalizedMembers,
+      teamLeader: enrichedLeader,
+      members: enrichedMembers,
       participant: null,
       participantCount: teamSize,
     };
@@ -257,13 +291,17 @@ export async function submitRegistration(eventIdParam, studentUser, body = {}) {
       throw new ApiError(409, 'You are already registered for this event.');
     }
 
+    const [enrichedParticipant] = await enrichParticipantsCollegeMetadata([
+      partVal.normalized,
+    ]);
+
     normalizedPayload = {
       registrationType: 'individual',
       teamName: '',
       teamDescription: '',
       teamLeader: null,
       members: [],
-      participant: partVal.normalized,
+      participant: enrichedParticipant,
       participantCount: 1,
     };
   }

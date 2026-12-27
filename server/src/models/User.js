@@ -65,6 +65,51 @@ const userSchema = new mongoose.Schema(
       default: '',
       trim: true,
     },
+    state: {
+      type: String,
+      default: '',
+      trim: true,
+      index: true,
+    },
+    city: {
+      type: String,
+      default: '',
+      trim: true,
+      index: true,
+    },
+    collegeId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'College',
+      default: null,
+      index: true,
+    },
+    collegeName: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    collegeSubmissionId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'CollegeSubmission',
+      default: null,
+      index: true,
+    },
+    collegeSelectionType: {
+      type: String,
+      enum: ['', 'verified_directory', 'custom_pending', 'legacy'],
+      default: '',
+    },
+    collegeVerificationStatus: {
+      type: String,
+      enum: ['', 'verified', 'pending', 'rejected'],
+      default: '',
+      index: true,
+    },
+    collegeRejectionReason: {
+      type: String,
+      default: '',
+      trim: true,
+    },
     notificationPreferences: {
       emailReminders: { type: Boolean, default: true },
       inAppReminders: { type: Boolean, default: true },

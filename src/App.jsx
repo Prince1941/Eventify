@@ -4,6 +4,7 @@ import ProtectedRoute from './components/ProtectedRoute';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import AdminAttendancePage from './pages/AdminAttendancePage';
 import AdminCertificatesPage from './pages/AdminCertificatesPage';
+import AdminCollegesPage from './pages/AdminCollegesPage';
 import AdminDashboard from './pages/AdminDashboard';
 import AttendanceScannerPage from './pages/AttendanceScannerPage';
 import EventDetails from './pages/EventDetails';
@@ -109,6 +110,10 @@ export default function App() {
                 <Route
                   path="/admin/certificates"
                   element={<AdminCertificatesPage />}
+                />
+                <Route
+                  path="/admin/colleges"
+                  element={<AdminCollegesPage />}
                 />
               </Route>
             </Route>

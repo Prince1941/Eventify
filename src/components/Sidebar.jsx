@@ -1,6 +1,7 @@
 import {
   Award,
   Bell,
+  Building2,
   CalendarDays,
   CalendarPlus,
   ClipboardCheck,
@@ -86,6 +87,11 @@ const ADMIN_NAV = [
     to: '/admin/certificates',
     label: 'Certificates',
     icon: Award,
+  },
+  {
+    to: '/admin/colleges',
+    label: 'College Management',
+    icon: Building2,
   },
   {
     to: '/events',

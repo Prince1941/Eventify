@@ -1,9 +1,15 @@
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
+import mongoose from 'mongoose';
 import { getEnv } from '../config/env.js';
 import { ApiError } from '../middleware/errorMiddleware.js';
 import { User } from '../models/User.js';
 import { validateLoginInput, validateRegisterInput } from '../utils/validators.js';
+import {
+  notifyAdminsOfNewCollegeSubmission,
+  resolveOrCreateStudentCollegeSelection,
+  rollbackOrphanCollegeSubmission,
+} from './collegeService.js';
 
 function signToken(user) {
   const { jwtSecret, jwtExpiresIn } = getEnv();
@@ -27,20 +33,77 @@ export async function registerUser(body) {
     throw new ApiError(409, 'An account with this email already exists.');
   }
 
+  const userId = new mongoose.Types.ObjectId();
+  const hasStructuredCollegeInput = Boolean(
+    body.state ||
+      body.city ||
+      body.collegeId ||
+      body.collegeSubmissionId ||
+      body.customCollegeName ||
+      body.collegeSelectionType === 'verified_directory' ||
+      body.collegeSelectionType === 'custom_pending'
+  );
+
+  let collegeFields = {
+    state: '',
+    city: '',
+    collegeId: null,
+    collegeName: String(body.college || '').trim(),
+    college: String(body.college || '').trim(),
+    collegeSubmissionId: null,
+    collegeSelectionType: body.college ? 'legacy' : '',
+    collegeVerificationStatus: '',
+    collegeRejectionReason: '',
+  };
+
+  let createdNewSubmission = false;
+  let submissionDoc = null;
+
+  if (hasStructuredCollegeInput) {
+    const resolved = await resolveOrCreateStudentCollegeSelection({
+      userId,
+      state: body.state,
+      city: body.city,
+      collegeSelectionType: body.collegeSelectionType,
+      collegeId: body.collegeId,
+      collegeSubmissionId: body.collegeSubmissionId,
+      customCollegeName: body.customCollegeName,
+    });
+    collegeFields = resolved.collegeFields;
+    createdNewSubmission = resolved.createdNewSubmission;
+    submissionDoc = resolved.submissionDoc;
+  }
+
   const passwordHash = await bcrypt.hash(String(body.password), 10);
 
   // Security rule: public signup ALWAYS assigns role = 'student'
-  const user = await User.create({
-    name: String(body.name).trim(),
-    email,
-    passwordHash,
-    role: 'student',
-    department: String(body.department || '').trim(),
-    year: String(body.year || '').trim(),
-    phone: String(body.phone || '').trim(),
-    usn: String(body.usn || '').trim().toUpperCase(),
-    college: String(body.college || '').trim(),
-  });
+  let user;
+  try {
+    user = await User.create({
+      _id: userId,
+      name: String(body.name).trim(),
+      email,
+      passwordHash,
+      role: 'student',
+      department: String(body.department || '').trim(),
+      year: String(body.year || '').trim(),
+      phone: String(body.phone || '').trim(),
+      usn: String(body.usn || '').trim().toUpperCase(),
+      ...collegeFields,
+    });
+  } catch (err) {
+    if (createdNewSubmission && submissionDoc?._id) {
+      await rollbackOrphanCollegeSubmission(submissionDoc._id);
+    }
+    throw err;
+  }
+
+  if (createdNewSubmission && submissionDoc) {
+    await notifyAdminsOfNewCollegeSubmission({
+      submission: submissionDoc,
+      studentUser: user,
+    });
+  }
 
   const token = signToken(user);
   return { user, token };
@@ -109,7 +172,31 @@ export async function updateUserProfile(userId, body = {}) {
   if (body.usn !== undefined) {
     user.usn = String(body.usn || '').trim().toUpperCase();
   }
-  if (body.college !== undefined) {
+  let createdNewSubmission = false;
+  let submissionDoc = null;
+
+  if (
+    body.state !== undefined ||
+    body.city !== undefined ||
+    body.collegeId !== undefined ||
+    body.collegeSubmissionId !== undefined ||
+    body.customCollegeName !== undefined ||
+    body.collegeSelectionType === 'verified_directory' ||
+    body.collegeSelectionType === 'custom_pending'
+  ) {
+    const resolved = await resolveOrCreateStudentCollegeSelection({
+      userId: user._id,
+      state: body.state ?? user.state,
+      city: body.city ?? user.city,
+      collegeSelectionType: body.collegeSelectionType,
+      collegeId: body.collegeId,
+      collegeSubmissionId: body.collegeSubmissionId,
+      customCollegeName: body.customCollegeName,
+    });
+    Object.assign(user, resolved.collegeFields);
+    createdNewSubmission = resolved.createdNewSubmission;
+    submissionDoc = resolved.submissionDoc;
+  } else if (body.college !== undefined) {
     user.college = String(body.college || '').trim();
   }
   if (body.interests !== undefined) {
@@ -120,5 +207,13 @@ export async function updateUserProfile(userId, body = {}) {
   }
 
   await user.save();
+
+  if (createdNewSubmission && submissionDoc) {
+    await notifyAdminsOfNewCollegeSubmission({
+      submission: submissionDoc,
+      studentUser: user,
+    });
+  }
+
   return user;
 }

@@ -1,6 +1,9 @@
 import {
+  AlertTriangle,
+  Building2,
   Calendar,
   CalendarDays,
+  CheckCircle2,
   ClipboardCheck,
   Clock,
   Eye,
@@ -9,10 +12,12 @@ import {
   MapPin,
   QrCode,
   RefreshCw,
+  Save,
   SlidersHorizontal,
   Sparkles,
   Ticket,
   Wand2,
+  X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -20,6 +25,7 @@ import DigitalEventPassCard from '../components/DigitalEventPassCard';
 import EventCard from '../components/EventCard';
 import EventPassModal from '../components/EventPassModal';
 import RegistrationModal from '../components/RegistrationModal';
+import SmartCollegeSelector from '../components/SmartCollegeSelector';
 import StatsCard from '../components/StatsCard';
 import StudentInterestsModal from '../components/StudentInterestsModal';
 import Toast from '../components/Toast';
@@ -50,6 +56,17 @@ export default function StudentDashboard() {
   const [registerModalEvent, setRegisterModalEvent] = useState(null);
   const [selectedPass, setSelectedPass] = useState(null);
   const [interestsModalOpen, setInterestsModalOpen] = useState(false);
+  const [collegeModalOpen, setCollegeModalOpen] = useState(false);
+  const [collegeSelection, setCollegeSelection] = useState({
+    state: user?.state || '',
+    city: user?.city || '',
+    collegeSelectionType: '',
+    collegeId: null,
+    collegeSubmissionId: null,
+    collegeName: '',
+    customCollegeName: '',
+  });
+  const [savingCollege, setSavingCollege] = useState(false);
   const [toast, setToast] = useState(null);
 
   const loadRecommendations = useCallback(async (forceRefresh = false) => {
@@ -76,6 +93,7 @@ export default function StudentDashboard() {
         getAllEvents(),
         getMyRegistrations(false),
         getMyPasses().catch(() => []),
+        refreshProfile().catch(() => null),
       ]);
       setEvents(eventsList);
       setRegistrations(myRegs);
@@ -86,7 +104,68 @@ export default function StudentDashboard() {
     } finally {
       setLoading(false);
     }
-  }, [loadRecommendations]);
+  }, [loadRecommendations, refreshProfile]);
+
+  async function handleSaveCollegeSelection(e) {
+    e.preventDefault();
+    if (!collegeSelection.state || !collegeSelection.city) {
+      setToast({
+        type: 'error',
+        title: 'Incomplete Selection',
+        message: 'Please select your State and City.',
+      });
+      return;
+    }
+    if (
+      !collegeSelection.collegeId &&
+      (!collegeSelection.customCollegeName ||
+        collegeSelection.customCollegeName.trim().length < 3)
+    ) {
+      setToast({
+        type: 'error',
+        title: 'College Required',
+        message: 'Select a directory college or enter your college name.',
+      });
+      return;
+    }
+
+    setSavingCollege(true);
+    try {
+      const res = await updateProfile({
+        state: collegeSelection.state,
+        city: collegeSelection.city,
+        collegeSelectionType:
+          collegeSelection.collegeSelectionType ||
+          (collegeSelection.collegeId ? 'verified_directory' : 'custom_pending'),
+        collegeId: collegeSelection.collegeId || undefined,
+        collegeSubmissionId: collegeSelection.collegeSubmissionId || undefined,
+        customCollegeName:
+          collegeSelection.collegeSelectionType === 'custom_pending'
+            ? collegeSelection.customCollegeName
+            : undefined,
+      });
+
+      if (res.success) {
+        setCollegeModalOpen(false);
+        setToast({
+          type: 'success',
+          title: 'College Updated',
+          message:
+            res.user?.collegeVerificationStatus === 'verified'
+              ? 'Your verified college profile has been linked.'
+              : 'Your custom college was submitted for administrator verification.',
+        });
+      } else {
+        setToast({
+          type: 'error',
+          title: 'Update Failed',
+          message: res.message,
+        });
+      }
+    } finally {
+      setSavingCollege(false);
+    }
+  }
 
   async function handleSaveInterests(payload) {
     const res = await updateProfile(payload);
@@ -192,6 +271,95 @@ export default function StudentDashboard() {
           {loadError}
         </div>
       )}
+
+      {/* College Verification Profile Card */}
+      <section className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs sm:flex-row sm:items-center">
+        <div className="flex items-start gap-3.5">
+          <div
+            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${
+              user.collegeVerificationStatus === 'verified'
+                ? 'bg-emerald-50 text-emerald-600'
+                : user.collegeVerificationStatus === 'rejected'
+                  ? 'bg-red-50 text-red-600'
+                  : user.collegeVerificationStatus === 'pending'
+                    ? 'bg-amber-50 text-amber-600'
+                    : 'bg-indigo-50 text-indigo-600'
+            }`}
+          >
+            <Building2 className="h-5 w-5" />
+          </div>
+
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-sm font-semibold text-slate-900 sm:text-base">
+                {user.collegeName || user.college || 'College Not Selected'}
+              </h2>
+
+              {user.collegeVerificationStatus === 'verified' && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200">
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  Verified
+                </span>
+              )}
+
+              {user.collegeVerificationStatus === 'pending' && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800 ring-1 ring-amber-200">
+                  <Clock className="h-3.5 w-3.5" />
+                  College verification pending
+                </span>
+              )}
+
+              {user.collegeVerificationStatus === 'rejected' && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-semibold text-red-700 ring-1 ring-red-200">
+                  <AlertTriangle className="h-3.5 w-3.5" />
+                  College not verified
+                </span>
+              )}
+            </div>
+
+            <p className="mt-1 text-xs text-slate-500">
+              {user.city && user.state
+                ? `${user.city}, ${user.state}`
+                : 'Select your state, city, and college from the official India directory.'}
+            </p>
+
+            {user.collegeVerificationStatus === 'rejected' &&
+              user.collegeRejectionReason && (
+                <p className="mt-1.5 text-xs font-medium text-red-600">
+                  Reason: {user.collegeRejectionReason}
+                </p>
+              )}
+          </div>
+        </div>
+
+        {(user.collegeVerificationStatus === 'rejected' ||
+          user.collegeVerificationStatus === 'pending' ||
+          !user.collegeVerificationStatus) && (
+          <button
+            type="button"
+            onClick={() => {
+              setCollegeSelection({
+                state: user.state || '',
+                city: user.city || '',
+                collegeSelectionType: '',
+                collegeId: null,
+                collegeSubmissionId: null,
+                collegeName: '',
+                customCollegeName: '',
+              });
+              setCollegeModalOpen(true);
+            }}
+            className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100 sm:self-center"
+          >
+            <Building2 className="h-3.5 w-3.5" />
+            {user.collegeVerificationStatus === 'rejected'
+              ? 'Select or Resubmit College'
+              : user.collegeVerificationStatus === 'pending'
+                ? 'Switch to Listed College'
+                : 'Select / Verify College'}
+          </button>
+        )}
+      </section>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatsCard
@@ -451,6 +619,70 @@ export default function StudentDashboard() {
         onClose={() => setInterestsModalOpen(false)}
         onSave={handleSaveInterests}
       />
+
+      {collegeModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="update-college-modal-title"
+        >
+          <form
+            onSubmit={handleSaveCollegeSelection}
+            className="flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-5 py-4">
+              <div>
+                <h2
+                  id="update-college-modal-title"
+                  className="text-base font-bold text-slate-900"
+                >
+                  Update Your College
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Choose a verified institution or submit corrected details for admin review.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCollegeModalOpen(false)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-5">
+              <SmartCollegeSelector
+                value={collegeSelection}
+                onChange={setCollegeSelection}
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 border-t border-slate-100 bg-slate-50 px-5 py-3.5">
+              <button
+                type="button"
+                onClick={() => setCollegeModalOpen(false)}
+                className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={savingCollege}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+              >
+                {savingCollege ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Save className="h-3.5 w-3.5" />
+                )}
+                Save College
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       <Toast toast={toast} onDismiss={() => setToast(null)} />
     </div>

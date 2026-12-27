@@ -11,6 +11,7 @@ import analyticsRoutes from './routes/analyticsRoutes.js';
 import attendanceRoutes from './routes/attendanceRoutes.js';
 import authRoutes from './routes/authRoutes.js';
 import certificateRoutes from './routes/certificateRoutes.js';
+import collegeRoutes from './routes/collegeRoutes.js';
 import eventRoutes from './routes/eventRoutes.js';
 import migrationRoutes from './routes/migrationRoutes.js';
 import notificationRoutes from './routes/notificationRoutes.js';
@@ -83,6 +84,7 @@ export function createApp() {
   app.use('/api/auth/login', authLimiter);
   app.use('/api/auth/register', authLimiter);
   app.use('/api/auth', authRoutes);
+  app.use('/api/colleges', collegeRoutes);
   app.use('/api/events', eventRoutes);
   app.use('/api/registrations', registrationRoutes);
   app.use('/api/analytics', analyticsRoutes);

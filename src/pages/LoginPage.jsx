@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
+import SmartCollegeSelector from '../components/SmartCollegeSelector';
 import { useAuth } from '../context/AuthContext';
 import {
   ACADEMIC_YEAR_OPTIONS,
@@ -29,6 +30,15 @@ export default function LoginPage() {
   const [year, setYear] = useState(ACADEMIC_YEAR_OPTIONS[0]);
   const [usn, setUsn] = useState('');
   const [phone, setPhone] = useState('');
+  const [collegeSelection, setCollegeSelection] = useState({
+    state: '',
+    city: '',
+    collegeSelectionType: '',
+    collegeId: null,
+    collegeSubmissionId: null,
+    collegeName: '',
+    customCollegeName: '',
+  });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
@@ -45,6 +55,24 @@ export default function LoginPage() {
   async function handleSubmit(e) {
     e.preventDefault();
     setError('');
+
+    if (mode === 'register') {
+      if (!collegeSelection.state || !collegeSelection.city) {
+        setError('Please select your State and City before signing up.');
+        return;
+      }
+      if (
+        !collegeSelection.collegeId &&
+        (!collegeSelection.customCollegeName ||
+          collegeSelection.customCollegeName.trim().length < 3)
+      ) {
+        setError(
+          'Please select a college from the directory or enter your college name manually.'
+        );
+        return;
+      }
+    }
+
     setSubmitting(true);
 
     try {
@@ -59,6 +87,18 @@ export default function LoginPage() {
               year,
               usn,
               phone,
+              state: collegeSelection.state,
+              city: collegeSelection.city,
+              collegeSelectionType:
+                collegeSelection.collegeSelectionType ||
+                (collegeSelection.collegeId ? 'verified_directory' : 'custom_pending'),
+              collegeId: collegeSelection.collegeId || undefined,
+              collegeSubmissionId:
+                collegeSelection.collegeSubmissionId || undefined,
+              customCollegeName:
+                collegeSelection.collegeSelectionType === 'custom_pending'
+                  ? collegeSelection.customCollegeName
+                  : undefined,
             });
 
       if (!result.success) {
@@ -89,7 +129,11 @@ export default function LoginPage() {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-indigo-50 via-white to-slate-100 px-4 py-10">
-      <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-lg">
+      <div
+        className={`w-full rounded-2xl border border-slate-200 bg-white p-6 shadow-lg transition-all sm:p-8 ${
+          mode === 'register' ? 'max-w-lg' : 'max-w-md'
+        }`}
+      >
         <div className="mb-6 text-center">
           <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm">
             <CalendarDays className="h-6 w-6" />
@@ -291,6 +335,11 @@ export default function LoginPage() {
                   </select>
                 </div>
               </div>
+
+              <SmartCollegeSelector
+                value={collegeSelection}
+                onChange={setCollegeSelection}
+              />
             </>
           )}
 
