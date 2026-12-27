@@ -48,45 +48,69 @@ Full-stack **React + Vite + Tailwind CSS + Node.js + Express + MongoDB + JWT** c
 eventttt/
 ├── .env.example
 ├── package.json
+├── scripts/
+│   └── dev.mjs                   # Full-stack launcher (Express API + Vite)
 ├── vite.config.js                # Proxies /api -> http://localhost:5001
 ├── src/
 │   ├── components/
 │   │   ├── AttendanceCertificatesModal.jsx
+│   │   ├── CertificatePreviewModal.jsx
 │   │   ├── DeleteEventModal.jsx
+│   │   ├── DigitalEventPassCard.jsx
 │   │   ├── EventCard.jsx
 │   │   ├── EventDetailsModal.jsx
 │   │   ├── EventFormModal.jsx
+│   │   ├── EventPassModal.jsx
+│   │   ├── Layout.jsx
 │   │   ├── Navbar.jsx            # Notifications dropdown + profile & logout
 │   │   ├── ParticipantFieldsGroup.jsx
+│   │   ├── PassVerificationModal.jsx
 │   │   ├── ProtectedRoute.jsx
+│   │   ├── QrCodeDisplay.jsx
 │   │   ├── RegistrationDetailsModal.jsx
 │   │   ├── RegistrationModal.jsx
 │   │   ├── Sidebar.jsx
 │   │   ├── StatsCard.jsx
+│   │   ├── StudentInterestsModal.jsx
 │   │   └── Toast.jsx
 │   ├── context/
 │   │   └── AuthContext.jsx       # JWT session restore, login, register, logout
 │   ├── data/
 │   │   └── initialData.js
 │   ├── pages/
+│   │   ├── AdminAttendancePage.jsx
+│   │   ├── AdminCertificatesPage.jsx
 │   │   ├── AdminDashboard.jsx    # MongoDB analytics + localStorage import banner
+│   │   ├── AttendanceScannerPage.jsx
 │   │   ├── EventDetails.jsx      # Event details + Team Matching Board
 │   │   ├── EventsPage.jsx
+│   │   ├── FindMyTeamPage.jsx
 │   │   ├── LoginPage.jsx         # Sign In + Student Sign Up + Demo fill
 │   │   ├── ManageEvents.jsx
 │   │   ├── ManageRegistrations.jsx
+│   │   ├── MyCertificatesPage.jsx
+│   │   ├── MyEventPassesPage.jsx
 │   │   ├── MyRegistrationsPage.jsx
+│   │   ├── NotificationsPage.jsx
 │   │   ├── StudentDashboard.jsx
-│   │   └── UnauthorizedPage.jsx
+│   │   ├── UnauthorizedPage.jsx
+│   │   └── VerifyCertificatePage.jsx
 │   └── services/
-│       ├── api.js                # Axios client + Bearer token interceptor
+│       ├── api.js                # Axios client + Bearer token & 502 error handling
 │       ├── eventService.js       # Async API wrappers + seat/participant helpers
 │       └── storage.js            # Session & non-destructive legacy migration helpers
 └── server/
     ├── .env.example
     ├── package.json
-    ├── tests/
-    │   └── api.test.js           # Node built-in test runner integration suite
+    ├── tests/                    # Node built-in test runner suites (8 files, 24 tests)
+    │   ├── api.test.js
+    │   ├── attendance.test.js
+    │   ├── audit.test.js
+    │   ├── certificates.test.js
+    │   ├── notifications.test.js
+    │   ├── passes.test.js
+    │   ├── recommendations.test.js
+    │   └── teamMatching.test.js
     └── src/
         ├── app.js
         ├── server.js
@@ -97,13 +121,21 @@ eventttt/
         ├── middleware/
         │   ├── authMiddleware.js
         │   ├── errorMiddleware.js
-        │   └── roleMiddleware.js
+        │   ├── roleMiddleware.js
+        │   └── securityMiddleware.js
         ├── models/
         │   ├── Attendance.js
         │   ├── Certificate.js
         │   ├── Event.js
+        │   ├── EventPass.js
         │   ├── Notification.js
+        │   ├── RecommendationLog.js
+        │   ├── RecommendationMetric.js
         │   ├── Registration.js
+        │   ├── ReminderDispatch.js
+        │   ├── TeamFormation.js
+        │   ├── TeamInvitation.js
+        │   ├── TeamProfile.js
         │   ├── TeamRequest.js
         │   └── User.js
         ├── routes/
@@ -161,7 +193,7 @@ Open `http://localhost:5173` in your browser. When `SEED_DEMO_DATA=true` and the
 ## Running Tests & Quality Checks
 
 ```bash
-# Backend integration tests (auth, RBAC, events, registrations, attendance, certificates)
+# Backend integration & security tests (8 suites / 24 tests)
 npm run test:server
 
 # Frontend lint & production build
@@ -261,14 +293,14 @@ npm run build
 
 ## Manual QA Test Checklist
 
-1. **Auth & Security:** Register a new student account, sign in, verify wrong password returns `401`, and verify accessing `/admin` or `/attendance-scanner` as a student redirects to `/unauthorized`.
-2. **Recommendations & Interests:** Open Student Dashboard, update interests/skills via **Manage Interests**, confirm **Recommended for You** updates with human-readable reasons, and verify events can be saved to Wishlist.
+1. **Auth & Security:** Register a new student account, sign in, verify wrong password returns `401`, and verify accessing `/admin` or `/admin/scanner` as a student redirects to `/unauthorized`.
+2. **Recommendations & Interests:** Open `/student`, update interests/skills via **Update Interests**, confirm **Recommended for You** updates with human-readable reasons, and verify events can be saved to Wishlist.
 3. **Individual & Team Registration:** Submit an individual registration and a multi-step team registration; verify duplicate USN/email within a team, invalid capacity, or expired deadlines are rejected.
-4. **Find My Team:** Opt in on `/find-team` with two student accounts, view explainable match scores, create a team, send/accept an invitation, and finalize team registration before deadline.
-5. **Approval & QR Pass:** Log in as Admin, approve the registration on `/manage-registrations`, verify pass status switches to `active`, and confirm the student sees the QR ticket and printable view on `/my-passes`.
-6. **Notifications & Email:** Confirm unread badge increments in the navbar bell for registration submission, approval, pass issuance, and certificate issuance; verify notification read/mark-all-read persistence.
-7. **Organizer QR Scan & Team Attendance:** Sign in as Admin/Organizer on `/attendance-scanner`, scan or paste the QR pass token for a single team member, verify only that member becomes `checked-in`, and test re-scanning (duplicate warning) or scanning under the wrong event (mismatch error).
-8. **Certificates & Verification:** Generate individual/bulk certificates on `/admin-certificates` for attended participants, confirm absent members are blocked unless an audited manual exception reason is entered, download A4 PDF on `/my-certificates`, revoke a certificate, and verify `/verify-certificate/:code` reflects `valid` then `revoked`.
+4. **Find My Team:** Opt in on `/student/find-team` with two student accounts, view explainable match scores, create a team, send/accept an invitation, and finalize team registration before deadline.
+5. **Approval & QR Pass:** Log in as Admin, approve the registration on `/admin/registrations`, verify pass status switches to `active`, and confirm the student sees the QR ticket and printable view on `/student/passes`.
+6. **Notifications & Email:** Confirm unread badge increments in the navbar bell for registration submission, approval, pass issuance, and certificate issuance; verify read/mark-all-read persistence on `/notifications`.
+7. **Organizer QR Scan & Team Attendance:** Sign in as Admin/Organizer on `/admin/scanner`, scan or paste the QR pass token for a single team member, verify only that member becomes `checked-in`, and test re-scanning (duplicate warning) or scanning under the wrong event (mismatch error).
+8. **Certificates & Verification:** Generate individual/bulk certificates on `/admin/certificates` for attended participants, confirm absent members are blocked unless an audited manual exception reason is entered, download A4 PDF on `/student/certificates`, revoke a certificate, and verify `/verify-certificate/:code` reflects `valid` then `revoked`.
 
 ---
 
