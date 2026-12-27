@@ -1,5 +1,5 @@
 import {
-  AlertCircle,
+  AlertTriangle,
   ArrowLeft,
   Building2,
   Calendar,
@@ -7,24 +7,33 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Clock,
+  Heart,
+  Info,
+  Loader2,
   MapPin,
+  MessageSquarePlus,
   ShieldCheck,
-  Sparkles,
   Ticket,
+  Trash2,
   Users,
   XCircle,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import EventMediaBanner, { CATEGORY_STYLES } from '../components/EventMediaBanner';
+import RegistrationModal from '../components/RegistrationModal';
 import Toast from '../components/Toast';
 import { useAuth } from '../context/AuthContext';
 import {
   cancelStudentRegistration,
+  createEventTeamRequest,
+  deleteTeamRequest,
   getAvailableSeats,
   getEventById,
-  getStudentEventRegistration,
-  registerStudentForEvent,
+  getEventTeamRequests,
+  getMyRegistrations,
+  toggleEventWishlist,
+  trackCategoryExploration,
 } from '../services/eventService';
 
 function formatTimestamp(isoString) {
@@ -40,87 +49,129 @@ function formatTimestamp(isoString) {
 export default function EventDetails() {
   const { eventId } = useParams();
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, refreshProfile } = useAuth();
 
-  const [event, setEvent] = useState(() => getEventById(eventId));
-  const [registration, setRegistration] = useState(() =>
-    user?.role === 'student'
-      ? getStudentEventRegistration(eventId, user.email)
-      : null
-  );
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [feedback, setFeedback] = useState(null);
+  const [event, setEvent] = useState(null);
+  const [registration, setRegistration] = useState(null);
+  const [teamRequests, setTeamRequests] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [isRegisterModalOpen, setIsRegisterModalOpen] = useState(false);
+  const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
+  const [teamPostType, setTeamPostType] = useState('looking_for_team');
+  const [teamSkills, setTeamSkills] = useState('');
+  const [teamMessage, setTeamMessage] = useState('');
+  const [postingTeamReq, setPostingTeamReq] = useState(false);
+  const [savedToWishlist, setSavedToWishlist] = useState(false);
   const [toast, setToast] = useState(null);
 
-  useEffect(() => {
-    setEvent(getEventById(eventId));
-    setRegistration(
-      user?.role === 'student'
-        ? getStudentEventRegistration(eventId, user.email)
-        : null
-    );
-    setFeedback(null);
-    setToast(null);
+  const syncState = useCallback(async () => {
+    try {
+      const [evt, myRegs, requests] = await Promise.all([
+        getEventById(eventId).catch(() => null),
+        user?.role === 'student'
+          ? getMyRegistrations(false).catch(() => [])
+          : Promise.resolve([]),
+        user ? getEventTeamRequests(eventId).catch(() => []) : Promise.resolve([]),
+      ]);
+      setEvent(evt);
+      setRegistration(
+        evt
+          ? myRegs.find((r) => r.eventId === evt.id) || null
+          : null
+      );
+      setTeamRequests(Array.isArray(requests) ? requests : []);
+      if (evt && user?.role === 'student') {
+        const savedIds = Array.isArray(user?.savedEventIds)
+          ? user.savedEventIds.map((id) => String(id))
+          : [];
+        setSavedToWishlist(savedIds.includes(String(evt._id || evt.id)));
+        trackCategoryExploration(evt.category).catch(() => {});
+      }
+    } finally {
+      setLoading(false);
+    }
   }, [eventId, user]);
 
-  function syncState() {
-    setEvent(getEventById(eventId));
-    setRegistration(
-      user?.role === 'student'
-        ? getStudentEventRegistration(eventId, user.email)
-        : null
-    );
-  }
+  useEffect(() => {
+    const id = setTimeout(() => {
+      setLoading(true);
+      setToast(null);
+      syncState();
+    }, 0);
+    return () => clearTimeout(id);
+  }, [syncState]);
 
-  function handleRegister() {
-    if (!event || isSubmitting) return;
-    setIsSubmitting(true);
-    setFeedback(null);
+  async function handleConfirmCancel() {
+    if (!event || !registration) return;
 
-    const result = registerStudentForEvent(event.id, user);
-    syncState();
-
-    if (result.success) {
-      const msg = `You are confirmed for "${event.title}"! Your pass is saved in My Registrations.`;
-      setFeedback({ type: 'success', message: msg });
-      setToast({
-        type: 'success',
-        title: 'Registration Confirmed',
-        message: `Your seat for "${event.title}" is reserved.`,
-      });
-    } else {
-      const msg = result.message || 'Unable to complete registration.';
-      setFeedback({ type: 'error', message: msg });
-      setToast({ type: 'error', title: 'Registration Failed', message: msg });
-    }
-
-    setIsSubmitting(false);
-  }
-
-  function handleCancelRegistration() {
-    if (!event || isSubmitting) return;
-    setIsSubmitting(true);
-    setFeedback(null);
-
-    const result = cancelStudentRegistration(event.id, user);
-    syncState();
+    const result = await cancelStudentRegistration(registration.id);
+    await syncState();
+    setConfirmCancelOpen(false);
 
     if (result.success) {
-      const msg =
-        'Your registration has been cancelled and your seat was released.';
-      setFeedback({ type: 'info', message: msg });
       setToast({
         type: 'info',
         title: 'Registration Cancelled',
-        message: 'Your seat has been released.',
+        message: 'Your registration was cancelled and seats were released.',
       });
     } else {
-      const msg = result.message || 'Unable to cancel registration.';
-      setFeedback({ type: 'error', message: msg });
-      setToast({ type: 'error', title: 'Cancellation Failed', message: msg });
+      setToast({
+        type: 'error',
+        title: 'Cancellation Failed',
+        message: result.message || 'Unable to cancel registration.',
+      });
     }
+  }
 
-    setIsSubmitting(false);
+  async function handleCreateTeamRequest(e) {
+    e.preventDefault();
+    if (!teamMessage.trim() || postingTeamReq) return;
+    setPostingTeamReq(true);
+    try {
+      await createEventTeamRequest(eventId, {
+        requestType: teamPostType,
+        skills: teamSkills,
+        message: teamMessage,
+      });
+      setTeamMessage('');
+      setTeamSkills('');
+      await syncState();
+      setToast({
+        type: 'success',
+        title: 'Posted to Team Finder',
+        message: 'Other students can now reach out to team up with you.',
+      });
+    } catch (err) {
+      setToast({
+        type: 'error',
+        title: 'Unable to Post',
+        message: err.message || 'Please check your message.',
+      });
+    } finally {
+      setPostingTeamReq(false);
+    }
+  }
+
+  async function handleRemoveTeamRequest(requestId) {
+    try {
+      await deleteTeamRequest(requestId);
+      await syncState();
+    } catch (err) {
+      setToast({
+        type: 'error',
+        title: 'Unable to Remove',
+        message: err.message,
+      });
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="mx-auto flex max-w-2xl items-center justify-center rounded-2xl border border-slate-200 bg-white p-14 text-slate-500">
+        <Loader2 className="mr-2 h-5 w-5 animate-spin text-indigo-600" />
+        Loading event details...
+      </div>
+    );
   }
 
   if (!event) {
@@ -150,17 +201,21 @@ export default function EventDetails() {
   const isRegistered = Boolean(registration);
   const availableSeats = getAvailableSeats(event);
   const totalCapacity = Math.max(1, Number(event.capacity) || 1);
-  const activeRegistrations = Number(event.registeredCount) || 0;
+  const activeParticipants = Number(event.registeredCount) || 0;
   const fillPercent = Math.min(
     100,
-    Math.round((activeRegistrations / totalCapacity) * 100)
+    Math.round((activeParticipants / totalCapacity) * 100)
   );
 
   const isClosed =
     event.status === 'Closed' ||
     event.status === 'Cancelled' ||
     event.status === 'Completed';
-  const isFull = availableSeats <= 0;
+  const minRequired =
+    event.registrationType === 'team'
+      ? Math.max(2, Number(event.minTeamSize) || 2)
+      : 1;
+  const isFull = availableSeats < minRequired;
   const style = CATEGORY_STYLES[event.category] || CATEGORY_STYLES.Technical;
 
   let registrationStatusLabel = 'Open for Registration';
@@ -168,21 +223,23 @@ export default function EventDetails() {
     'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200';
 
   if (isRegistered) {
-    registrationStatusLabel = 'Registered';
+    registrationStatusLabel = `Registered (${registration.status})`;
     registrationStatusClass =
       'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200';
   } else if (isClosed) {
     registrationStatusLabel = `Registration ${event.status}`;
     registrationStatusClass =
       'bg-slate-100 text-slate-700 ring-1 ring-slate-200';
-  } else if (isFull) {
+  } else if (availableSeats <= 0) {
     registrationStatusLabel = 'Capacity Full';
+    registrationStatusClass = 'bg-amber-50 text-amber-700 ring-1 ring-amber-200';
+  } else if (isFull) {
+    registrationStatusLabel = 'Insufficient Team Seats';
     registrationStatusClass = 'bg-amber-50 text-amber-700 ring-1 ring-amber-200';
   }
 
   return (
     <div className="animate-page-enter space-y-6">
-      {/* Top Breadcrumb / Back Action */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <button
           type="button"
@@ -201,7 +258,6 @@ export default function EventDetails() {
         </Link>
       </div>
 
-      {/* Hero Banner */}
       <section className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-sm">
         <div className="relative">
           <EventMediaBanner
@@ -231,15 +287,14 @@ export default function EventDetails() {
               {event.title}
             </h1>
             <p className="mt-2 text-sm text-white/85">
-              Organized by <span className="font-semibold text-white">{event.organizer}</span>
+              Organized by{' '}
+              <span className="font-semibold text-white">{event.organizer}</span>
             </p>
           </div>
         </div>
       </section>
 
-      {/* Main Content + Booking Sidebar */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        {/* Event Information */}
         <div className="space-y-6 lg:col-span-2">
           <section className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs">
             <h2 className="text-lg font-bold text-slate-900">
@@ -248,11 +303,23 @@ export default function EventDetails() {
             <p className="mt-3 text-sm leading-relaxed whitespace-pre-line text-slate-600">
               {event.description}
             </p>
+
+            {event.registrationInstructions && (
+              <div className="mt-5 flex items-start gap-3 rounded-xl border border-indigo-100 bg-indigo-50/60 p-4 text-xs text-indigo-900">
+                <Info className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600" />
+                <div>
+                  <p className="font-semibold">Registration Instructions</p>
+                  <p className="mt-1 leading-relaxed text-indigo-800">
+                    {event.registrationInstructions}
+                  </p>
+                </div>
+              </div>
+            )}
           </section>
 
           <section className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs">
             <h2 className="mb-4 text-lg font-bold text-slate-900">
-              Event Schedule & Venue
+              Event Schedule &amp; Rules
             </h2>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -297,31 +364,75 @@ export default function EventDetails() {
                   <Building2 className="h-5 w-5" />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-xs font-medium text-slate-500">Organizer</p>
-                  <p className="mt-0.5 text-sm font-semibold text-slate-900">
-                    {event.organizer}
+                  <p className="text-xs font-medium text-slate-500">
+                    Registration Format
                   </p>
+                  <p className="mt-0.5 text-sm font-semibold text-slate-900 capitalize">
+                    {event.registrationType === 'both'
+                      ? `Individual or Team (${event.minTeamSize}–${event.maxTeamSize})`
+                      : event.registrationType === 'team'
+                        ? `Team (${event.minTeamSize}–${event.maxTeamSize} members)`
+                        : 'Individual Only'}
+                  </p>
+                  {event.registrationDeadline && (
+                    <p className="mt-0.5 text-[11px] text-slate-500">
+                      Deadline: {event.registrationDeadline}
+                    </p>
+                  )}
                 </div>
               </div>
             </div>
           </section>
         </div>
 
-        {/* Sticky Registration / Booking Card */}
         <aside className="lg:col-span-1">
           <div className="sticky top-24 space-y-5 rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <h2 className="text-base font-bold text-slate-900">
                 Registration Pass
               </h2>
-              <span
-                className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${registrationStatusClass}`}
-              >
-                {registrationStatusLabel}
-              </span>
+              <div className="flex items-center gap-2">
+                {isStudent && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        const res = await toggleEventWishlist(event.id);
+                        setSavedToWishlist(Boolean(res.saved));
+                        await refreshProfile();
+                        setToast({
+                          type: 'info',
+                          title: res.saved
+                            ? 'Saved to Wishlist'
+                            : 'Removed from Wishlist',
+                          message: res.saved
+                            ? 'Added to your wishlist and recommendation signals.'
+                            : 'Removed from your wishlist.',
+                        });
+                      } catch {
+                        // Ignore error
+                      }
+                    }}
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold transition ${
+                      savedToWishlist
+                        ? 'bg-rose-50 text-rose-700 ring-1 ring-rose-200'
+                        : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    <Heart
+                      className={`h-3 w-3 ${savedToWishlist ? 'fill-rose-500 text-rose-500' : ''}`}
+                    />
+                    {savedToWishlist ? 'Saved' : 'Save'}
+                  </button>
+                )}
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${registrationStatusClass}`}
+                >
+                  {registrationStatusLabel}
+                </span>
+              </div>
             </div>
 
-            {/* Capacity & Seat Metrics */}
             <div className="grid grid-cols-2 gap-3">
               <div className="rounded-xl border border-slate-200/80 bg-slate-50/80 p-3.5">
                 <p className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
@@ -362,7 +473,7 @@ export default function EventDetails() {
 
             <div>
               <div className="mb-1.5 flex items-center justify-between text-xs text-slate-500">
-                <span>{activeRegistrations} registered</span>
+                <span>{activeParticipants} participants registered</span>
                 <span className="font-semibold text-slate-700">
                   {fillPercent}% full
                 </span>
@@ -379,29 +490,6 @@ export default function EventDetails() {
               </div>
             </div>
 
-            {/* Feedback Banner */}
-            {feedback && (
-              <div
-                className={`flex items-start gap-2.5 rounded-xl border p-3.5 text-xs font-medium ${
-                  feedback.type === 'success'
-                    ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                    : feedback.type === 'error'
-                      ? 'border-red-200 bg-red-50 text-red-800'
-                      : 'border-indigo-200 bg-indigo-50 text-indigo-800'
-                }`}
-              >
-                {feedback.type === 'success' ? (
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
-                ) : feedback.type === 'error' ? (
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                ) : (
-                  <Sparkles className="mt-0.5 h-4 w-4 shrink-0" />
-                )}
-                <span>{feedback.message}</span>
-              </div>
-            )}
-
-            {/* Role-based Action Area */}
             {isAdmin ? (
               <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50/80 p-4 text-xs text-amber-900">
                 <div className="flex items-center gap-2 font-semibold">
@@ -409,8 +497,8 @@ export default function EventDetails() {
                   Admin View Only
                 </div>
                 <p className="leading-relaxed text-amber-800">
-                  Administrators can inspect event details and capacity, but
-                  cannot register as students.
+                  Administrators can inspect event configuration and capacity,
+                  but cannot submit student registrations.
                 </p>
                 <div className="flex flex-wrap gap-2 pt-1">
                   <Link
@@ -423,7 +511,7 @@ export default function EventDetails() {
                     to="/admin/registrations"
                     className="rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900 transition hover:bg-amber-100"
                   >
-                    View Sign-ups
+                    Manage Registrations
                   </Link>
                 </div>
               </div>
@@ -431,24 +519,32 @@ export default function EventDetails() {
               <div className="space-y-3">
                 {isRegistered ? (
                   <>
-                    <div className="rounded-xl border border-emerald-200 bg-emerald-50/80 p-3.5 text-xs text-emerald-900">
+                    <div className="space-y-1.5 rounded-xl border border-emerald-200 bg-emerald-50/80 p-3.5 text-xs text-emerald-900">
                       <p className="flex items-center gap-1.5 font-semibold">
                         <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                        Confirmed Registration
+                        Registration {registration.status}
                       </p>
-                      <p className="mt-1 text-emerald-700">
-                        Registered on {formatTimestamp(registration.registeredAt)}
+                      <p className="text-emerald-800">
+                        ID: <code className="font-bold">{registration.id}</code>
+                      </p>
+                      {registration.teamName && (
+                        <p className="text-emerald-800">
+                          Team: <strong>{registration.teamName}</strong> (
+                          {registration.participantCount} members)
+                        </p>
+                      )}
+                      <p className="text-emerald-700">
+                        Submitted {formatTimestamp(registration.registeredAt)}
                       </p>
                     </div>
 
                     <button
                       type="button"
-                      disabled={isSubmitting}
-                      onClick={handleCancelRegistration}
-                      className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-700 transition hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-60"
+                      onClick={() => setConfirmCancelOpen(true)}
+                      className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-700 transition hover:bg-red-100"
                     >
                       <XCircle className="h-4 w-4" />
-                      {isSubmitting ? 'Cancelling...' : 'Cancel Registration'}
+                      Cancel Registration
                     </button>
 
                     <Link
@@ -460,42 +556,31 @@ export default function EventDetails() {
                     </Link>
                   </>
                 ) : isClosed ? (
-                  <div className="space-y-2">
-                    <button
-                      type="button"
-                      disabled
-                      className="w-full cursor-not-allowed rounded-xl bg-slate-100 px-4 py-2.5 text-sm font-semibold text-slate-400"
-                    >
-                      Registration Closed
-                    </button>
-                    <p className="text-center text-xs text-slate-500">
-                      Registration is currently unavailable for this event (
-                      {event.status}).
-                    </p>
-                  </div>
+                  <button
+                    type="button"
+                    disabled
+                    className="w-full cursor-not-allowed rounded-xl bg-slate-100 px-4 py-2.5 text-sm font-semibold text-slate-400"
+                  >
+                    Registration Closed
+                  </button>
                 ) : isFull ? (
-                  <div className="space-y-2">
-                    <button
-                      type="button"
-                      disabled
-                      className="w-full cursor-not-allowed rounded-xl bg-slate-100 px-4 py-2.5 text-sm font-semibold text-slate-400"
-                    >
-                      Event Full
-                    </button>
-                    <p className="text-center text-xs text-amber-700">
-                      All {event.capacity} seats have been claimed. Check back
-                      later if a spot opens up.
-                    </p>
-                  </div>
+                  <button
+                    type="button"
+                    disabled
+                    className="w-full cursor-not-allowed rounded-xl bg-slate-100 px-4 py-2.5 text-sm font-semibold text-slate-400"
+                  >
+                    {availableSeats === 0
+                      ? 'Event Full'
+                      : 'Insufficient Seats for Team'}
+                  </button>
                 ) : (
                   <button
                     type="button"
-                    disabled={isSubmitting}
-                    onClick={handleRegister}
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-3 text-sm font-semibold text-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:from-indigo-700 hover:to-violet-700 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-60"
+                    onClick={() => setIsRegisterModalOpen(true)}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-3 text-sm font-semibold text-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:from-indigo-700 hover:to-violet-700 hover:shadow-md"
                   >
                     <Ticket className="h-4 w-4" />
-                    {isSubmitting ? 'Registering...' : 'Register for Event'}
+                    Register for Event
                   </button>
                 )}
               </div>
@@ -503,6 +588,200 @@ export default function EventDetails() {
           </div>
         </aside>
       </div>
+
+      {event.registrationType !== 'individual' && (
+        <section className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs">
+          <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+            <div>
+              <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
+                <Users className="h-5 w-5 text-indigo-600" />
+                Teammate & Team Matching Board
+              </h2>
+              <p className="text-xs text-slate-500">
+                Looking for teammates or an open team for {event.title}? Post a short note below.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {isStudent && (
+                <Link
+                  to="/student/find-team"
+                  className="rounded-full bg-indigo-600 px-3 py-1 text-xs font-semibold text-white hover:bg-indigo-700"
+                >
+                  Open AI Find My Team →
+                </Link>
+              )}
+              <span className="self-start rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
+                {teamRequests.length} active post(s)
+              </span>
+            </div>
+          </div>
+
+          {isStudent && (
+            <form
+              onSubmit={handleCreateTeamRequest}
+              className="mt-4 grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:grid-cols-3"
+            >
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Post Type
+                </label>
+                <select
+                  value={teamPostType}
+                  onChange={(e) => setTeamPostType(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-indigo-500"
+                >
+                  <option value="looking_for_team">Looking for a Team</option>
+                  <option value="looking_for_members">Looking for Members</option>
+                </select>
+              </div>
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Skills (comma-separated)
+                </label>
+                <input
+                  type="text"
+                  value={teamSkills}
+                  onChange={(e) => setTeamSkills(e.target.value)}
+                  placeholder="React, Node.js, UI Design, Python"
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-indigo-500"
+                />
+              </div>
+              <div className="sm:col-span-3">
+                <textarea
+                  rows={2}
+                  required
+                  minLength={10}
+                  value={teamMessage}
+                  onChange={(e) => setTeamMessage(e.target.value)}
+                  placeholder="Introduce yourself, your role, and what teammates you need..."
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-indigo-500"
+                />
+              </div>
+              <div className="sm:col-span-3 flex justify-end">
+                <button
+                  type="submit"
+                  disabled={postingTeamReq}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-60"
+                >
+                  <MessageSquarePlus className="h-3.5 w-3.5" />
+                  {postingTeamReq ? 'Posting...' : 'Post Team Request'}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {teamRequests.length > 0 && (
+            <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
+              {teamRequests.map((reqItem) => {
+                const canDelete =
+                  user?.role === 'admin' ||
+                  reqItem.authorEmail === user?.email?.toLowerCase();
+                return (
+                  <div
+                    key={reqItem.id}
+                    className="rounded-xl border border-slate-200 p-4"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <span className="inline-block rounded-full bg-violet-50 px-2.5 py-0.5 text-[11px] font-semibold text-violet-700">
+                          {reqItem.requestType === 'looking_for_members'
+                            ? 'Looking for Members'
+                            : 'Looking for Team'}
+                        </span>
+                        <p className="mt-1 text-sm font-bold text-slate-900">
+                          {reqItem.authorName}
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          {reqItem.authorEmail}
+                          {reqItem.department ? ` • ${reqItem.department}` : ''}
+                        </p>
+                      </div>
+                      {canDelete && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveTeamRequest(reqItem.id)}
+                          className="rounded-lg p-1.5 text-slate-400 transition hover:bg-red-50 hover:text-red-600"
+                          title="Delete post"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      )}
+                    </div>
+                    <p className="mt-2 text-xs leading-relaxed text-slate-700">
+                      {reqItem.message}
+                    </p>
+                    {Array.isArray(reqItem.skills) && reqItem.skills.length > 0 && (
+                      <div className="mt-2.5 flex flex-wrap gap-1.5">
+                        {reqItem.skills.map((skill) => (
+                          <span
+                            key={skill}
+                            className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600"
+                          >
+                            {skill}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
+
+      <RegistrationModal
+        isOpen={isRegisterModalOpen}
+        event={event}
+        user={user}
+        onClose={() => setIsRegisterModalOpen(false)}
+        onSuccess={async (createdReg) => {
+          await syncState();
+          setToast({
+            type: 'success',
+            title: 'Registration Submitted',
+            message: `ID ${createdReg.id} created (${createdReg.participantCount} participant${createdReg.participantCount > 1 ? 's' : ''}).`,
+          });
+        }}
+      />
+
+      {confirmCancelOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="animate-modal-enter w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
+            <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-red-50 text-red-600">
+              <AlertTriangle className="h-5 w-5" />
+            </div>
+            <h3 className="text-lg font-bold text-slate-900">
+              Cancel Registration?
+            </h3>
+            <p className="mt-1.5 text-sm text-slate-600">
+              Cancel your registration for <strong>{event.title}</strong>?
+              This will free up {registration?.participantCount || 1}{' '}
+              participant seat(s).
+            </p>
+            <div className="mt-6 flex justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => setConfirmCancelOpen(false)}
+                className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              >
+                Keep Pass
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmCancel}
+                className="rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700"
+              >
+                Yes, Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <Toast toast={toast} onDismiss={() => setToast(null)} />
     </div>

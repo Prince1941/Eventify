@@ -1,11 +1,13 @@
 import {
   ArrowUpDown,
+  Award,
   Calendar,
   CalendarDays,
   Clock,
   Eye,
   LayoutGrid,
   List,
+  Loader2,
   MapPin,
   Pencil,
   PlusCircle,
@@ -15,7 +17,8 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import AttendanceCertificatesModal from '../components/AttendanceCertificatesModal';
 import DeleteEventModal from '../components/DeleteEventModal';
 import EventDetailsModal from '../components/EventDetailsModal';
 import EventFormModal from '../components/EventFormModal';
@@ -34,7 +37,9 @@ import {
 const FILTER_CATEGORIES = ['All', ...EVENT_CATEGORIES];
 
 export default function ManageEvents() {
-  const [events, setEvents] = useState(() => getAllEvents());
+  const [events, setEvents] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [sortBy, setSortBy] = useState('date-asc');
@@ -46,8 +51,26 @@ export default function ManageEvents() {
     event: null,
   });
   const [detailsEvent, setDetailsEvent] = useState(null);
+  const [attendanceEvent, setAttendanceEvent] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [toast, setToast] = useState(null);
+
+  const loadEvents = useCallback(async () => {
+    try {
+      setLoadError('');
+      const list = await getAllEvents();
+      setEvents(list);
+    } catch (err) {
+      setLoadError(err.message || 'Unable to load events.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const id = setTimeout(loadEvents, 0);
+    return () => clearTimeout(id);
+  }, [loadEvents]);
 
   const filteredEvents = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -99,11 +122,11 @@ export default function ManageEvents() {
     setFormModal({ isOpen: false, mode: 'create', event: null });
   }
 
-  function handleFormSubmit(formData) {
+  async function handleFormSubmit(formData) {
     if (formModal.mode === 'edit' && formModal.event) {
-      const result = updateEvent(formModal.event.id, formData);
+      const result = await updateEvent(formModal.event.id, formData);
       if (result.success) {
-        setEvents(result.events);
+        await loadEvents();
         closeFormModal();
         showToast(
           'success',
@@ -116,9 +139,9 @@ export default function ManageEvents() {
       return result;
     }
 
-    const result = createEvent(formData);
+    const result = await createEvent(formData);
     if (result.success) {
-      setEvents(result.events);
+      await loadEvents();
       closeFormModal();
       showToast(
         'success',
@@ -131,11 +154,11 @@ export default function ManageEvents() {
     return result;
   }
 
-  function handleConfirmDelete(eventId) {
+  async function handleConfirmDelete(eventId) {
     const targetTitle = deleteTarget?.title || 'Event';
-    const result = removeEvent(eventId);
+    const result = await removeEvent(eventId);
     if (result.success) {
-      setEvents(result.events);
+      await loadEvents();
       setDeleteTarget(null);
       showToast('success', 'Event Deleted', `"${targetTitle}" was removed.`);
     } else {
@@ -311,8 +334,19 @@ export default function ManageEvents() {
         </div>
       </div>
 
-      {/* Empty State */}
-      {filteredEvents.length === 0 ? (
+      {loadError && (
+        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {loadError}
+        </div>
+      )}
+
+      {/* Loading or Empty State */}
+      {loading ? (
+        <div className="flex items-center justify-center rounded-2xl border border-slate-200 bg-white p-14 text-slate-500">
+          <Loader2 className="mr-2 h-5 w-5 animate-spin text-indigo-600" />
+          Loading managed events...
+        </div>
+      ) : filteredEvents.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-14 text-center shadow-xs">
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600 ring-1 ring-indigo-100">
             <CalendarDays className="h-7 w-7" />
@@ -454,6 +488,15 @@ export default function ManageEvents() {
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
+                        onClick={() => setAttendanceEvent(event)}
+                        title="Attendance & Certificates"
+                        aria-label={`Manage attendance and certificates for ${event.title}`}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 transition-colors hover:bg-emerald-100"
+                      >
+                        <Award className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => openEditModal(event)}
                         className="inline-flex items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 transition-colors hover:bg-indigo-100"
                       >
@@ -562,6 +605,14 @@ export default function ManageEvents() {
                         <div className="inline-flex items-center gap-1.5">
                           <button
                             type="button"
+                            onClick={() => setAttendanceEvent(event)}
+                            title="Attendance & Certificates"
+                            className="rounded-xl border border-emerald-200 bg-emerald-50 p-2 text-emerald-700 transition-colors hover:bg-emerald-100"
+                          >
+                            <Award className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => setDetailsEvent(event)}
                             title="View Details"
                             className="rounded-xl border border-slate-200 bg-white p-2 text-slate-600 transition-colors hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700"
@@ -609,6 +660,13 @@ export default function ManageEvents() {
         event={detailsEvent}
         onClose={() => setDetailsEvent(null)}
         onEdit={openEditModal}
+      />
+
+      {/* Attendance & Certificates Modal */}
+      <AttendanceCertificatesModal
+        event={attendanceEvent}
+        onClose={() => setAttendanceEvent(null)}
+        onToast={showToast}
       />
 
       {/* Delete Confirmation Modal */}

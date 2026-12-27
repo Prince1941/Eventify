@@ -6,7 +6,7 @@ import EventMediaBanner from './EventMediaBanner';
 export default function DeleteEventModal({ event, onClose, onConfirm }) {
   if (!event) return null;
 
-  const { totalCount } = getEventRegistrationSummary(event.id);
+  const { totalCount } = getEventRegistrationSummary(event);
   const hasRegistrations = totalCount > 0;
 
   return (

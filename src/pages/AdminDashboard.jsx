@@ -1,455 +1,727 @@
 import {
-  ArrowRight,
-  Calendar,
-  CalendarCheck2,
   CalendarDays,
-  CalendarPlus,
+  CheckCircle2,
   ClipboardList,
-  LayoutGrid,
-  MapPin,
-  ShieldCheck,
+  Clock,
+  Database,
+  Loader2,
+  PlusCircle,
+  User,
   Users,
+  XCircle,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import AdminAnalyticsCharts from '../components/AdminAnalyticsCharts';
+import {
+  Area,
+  AreaChart,
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Legend,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
 import StatsCard from '../components/StatsCard';
-import Button from '../components/ui/Button';
+import Toast from '../components/Toast';
 import { useAuth } from '../context/AuthContext';
-import { DEMO_USERS } from '../data/initialData';
-import { getEvents, getRegistrations } from '../services/storage';
+import {
+  getAllEvents,
+  getAllParticipantsFromRegistration,
+  getAllRegistrationsAdmin,
+  getRecommendationAnalytics,
+  isActiveRegistrationStatus,
+  migrateLegacyLocalStorage,
+} from '../services/eventService';
+import {
+  getLegacyStorageData,
+  hasUnmigratedLegacyData,
+  markLegacyMigrated,
+} from '../services/storage';
 
-const CATEGORY_BADGES = {
-  Technical: 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-100',
-  Cultural: 'bg-violet-50 text-violet-700 ring-1 ring-violet-100',
-  Workshop: 'bg-blue-50 text-blue-700 ring-1 ring-blue-100',
-  Sports: 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-100',
-  Seminar: 'bg-slate-100 text-slate-700 ring-1 ring-slate-200',
-  Other: 'bg-teal-50 text-teal-700 ring-1 ring-teal-100',
+const DIST_COLORS = ['#4f46e5', '#7c3aed', '#2563eb', '#10b981', '#f59e0b'];
+
+const TOOLTIP_STYLE = {
+  borderRadius: '12px',
+  border: '1px solid #e2e8f0',
+  boxShadow: '0 10px 25px -5px rgba(15, 23, 42, 0.08)',
+  fontSize: '12px',
 };
-
-function formatShortDate(isoString) {
-  if (!isoString) return '—';
-  const parsed = new Date(isoString);
-  if (Number.isNaN(parsed.getTime())) return isoString;
-  return parsed.toLocaleDateString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  });
-}
-
-function formatDateKey(isoString) {
-  if (!isoString) return null;
-  const parsed = new Date(isoString);
-  if (Number.isNaN(parsed.getTime())) return null;
-  return parsed.toISOString().slice(0, 10);
-}
 
 export default function AdminDashboard() {
   const { user } = useAuth();
-
-  const [events, setEvents] = useState(() => getEvents());
-  const [registrations, setRegistrations] = useState(() => getRegistrations());
-  const [formattedToday] = useState(() =>
-    new Date().toLocaleDateString(undefined, {
-      weekday: 'long',
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric',
-    })
+  const [events, setEvents] = useState([]);
+  const [registrations, setRegistrations] = useState([]);
+  const [recAnalytics, setRecAnalytics] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [showLegacyBanner, setShowLegacyBanner] = useState(() =>
+    hasUnmigratedLegacyData()
   );
+  const [migrating, setMigrating] = useState(false);
+  const [toast, setToast] = useState(null);
 
-  // Keep metrics synced if underlying localStorage changes or window regains focus
-  useEffect(() => {
-    function syncFromStorage() {
-      setEvents(getEvents());
-      setRegistrations(getRegistrations());
+  const loadDashboardData = useCallback(async () => {
+    try {
+      setLoadError('');
+      const [eventsList, regsList, recStats] = await Promise.all([
+        getAllEvents(),
+        getAllRegistrationsAdmin(),
+        getRecommendationAnalytics().catch(() => null),
+      ]);
+      setEvents(eventsList);
+      setRegistrations(regsList);
+      setRecAnalytics(recStats);
+    } catch (err) {
+      setLoadError(err.message || 'Unable to load dashboard analytics.');
+    } finally {
+      setLoading(false);
     }
-
-    window.addEventListener('focus', syncFromStorage);
-    window.addEventListener('storage', syncFromStorage);
-    return () => {
-      window.removeEventListener('focus', syncFromStorage);
-      window.removeEventListener('storage', syncFromStorage);
-    };
   }, []);
+
+  useEffect(() => {
+    const id = setTimeout(loadDashboardData, 0);
+    return () => clearTimeout(id);
+  }, [loadDashboardData]);
+
+  async function handleMigrateLegacyData() {
+    if (migrating) return;
+    setMigrating(true);
+    try {
+      const legacyPayload = getLegacyStorageData();
+      const result = await migrateLegacyLocalStorage(legacyPayload);
+      if (result.success) {
+        markLegacyMigrated();
+        setShowLegacyBanner(false);
+        await loadDashboardData();
+        const s = result.summary || {};
+        setToast({
+          type: 'success',
+          title: 'Local Data Migrated to MongoDB',
+          message: `Imported ${s.importedEvents || 0} event(s) and ${s.importedRegistrations || 0} registration(s) safely.`,
+        });
+      } else {
+        setToast({
+          type: 'error',
+          title: 'Migration Failed',
+          message: result.message,
+        });
+      }
+    } finally {
+      setMigrating(false);
+    }
+  }
 
   const eventsById = useMemo(
     () => new Map(events.map((evt) => [evt.id, evt])),
     [events]
   );
 
-  const usersByEmail = useMemo(
-    () => new Map(DEMO_USERS.map((usr) => [usr.email.toLowerCase(), usr])),
-    []
-  );
-
-  // Active registrations only (exclude Cancelled and events that no longer exist)
+  // Statistics computed directly from real registration records
+  const totalRegistrations = registrations.length;
   const activeRegistrations = useMemo(
+    () => registrations.filter((r) => isActiveRegistrationStatus(r.status)),
+    [registrations]
+  );
+  const individualRegistrations = useMemo(
     () =>
-      registrations
-        .filter((reg) => reg.status !== 'Cancelled')
-        .map((reg) => {
-          const event = eventsById.get(reg.eventId);
-          if (!event || event.status === 'Cancelled') return null;
+      activeRegistrations.filter((r) => r.registrationType === 'individual'),
+    [activeRegistrations]
+  );
+  const teamRegistrations = useMemo(
+    () => activeRegistrations.filter((r) => r.registrationType === 'team'),
+    [activeRegistrations]
+  );
+  const totalParticipants = useMemo(
+    () =>
+      activeRegistrations.reduce(
+        (sum, r) => sum + (Number(r.participantCount) || 1),
+        0
+      ),
+    [activeRegistrations]
+  );
+  const totalTeams = teamRegistrations.length;
+  const pendingRegistrations = registrations.filter(
+    (r) => r.status === 'pending'
+  ).length;
+  const approvedRegistrations = registrations.filter(
+    (r) => r.status === 'approved'
+  ).length;
+  const rejectedRegistrations = registrations.filter(
+    (r) => r.status === 'rejected'
+  ).length;
 
-          const studentEmail = reg.studentEmail || reg.userEmail || '';
-          const knownUser = usersByEmail.get(studentEmail.toLowerCase());
-          const studentName = reg.studentName || knownUser?.name || studentEmail;
-
-          return {
-            ...reg,
-            studentName,
-            studentEmail,
-            eventTitle: event.title,
-            eventCategory: event.category || 'Other',
-          };
-        })
-        .filter(Boolean),
-    [registrations, eventsById, usersByEmail]
+  // Chart 1: Individual vs Team Registration Distribution
+  const typeDistribution = useMemo(
+    () =>
+      [
+        { name: 'Individual', value: individualRegistrations.length },
+        { name: 'Team', value: teamRegistrations.length },
+      ].filter((d) => d.value > 0),
+    [individualRegistrations.length, teamRegistrations.length]
   );
 
-  // Map active registration record counts per eventId
-  const trackedCountsByEvent = useMemo(() => {
+  // Collect all active participants (leader + members + individual) for Dept & Year charts
+  const allActiveParticipants = useMemo(
+    () =>
+      activeRegistrations.flatMap((reg) =>
+        getAllParticipantsFromRegistration(reg)
+      ),
+    [activeRegistrations]
+  );
+
+  // Chart 2: Department-wise Participant Distribution
+  const departmentDistribution = useMemo(() => {
     const map = new Map();
-    activeRegistrations.forEach((reg) => {
-      map.set(reg.eventId, (map.get(reg.eventId) || 0) + 1);
+    allActiveParticipants.forEach((p) => {
+      const dept = p.department || 'Unspecified';
+      const short =
+        dept.length > 18 ? `${dept.slice(0, 18)}…` : dept;
+      map.set(short, (map.get(short) || 0) + 1);
     });
-    return map;
-  }, [activeRegistrations]);
+    return Array.from(map.entries()).map(([department, participants]) => ({
+      department,
+      participants,
+    }));
+  }, [allActiveParticipants]);
 
-  // 4 Required Statistics
-  const totalEvents = events.length;
-  const totalRegistrations = activeRegistrations.length;
-  const upcomingEventsCount = useMemo(
-    () =>
-      events.filter(
-        (evt) =>
-          evt.status !== 'Cancelled' &&
-          evt.status !== 'Completed' &&
-          evt.status !== 'Past' &&
-          evt.status !== 'Closed'
-      ).length,
-    [events]
-  );
-  const totalCategoriesCount = useMemo(
-    () => new Set(events.map((evt) => evt.category).filter(Boolean)).size,
-    [events]
-  );
+  // Chart 3: Year-wise Participant Distribution
+  const yearDistribution = useMemo(() => {
+    const map = new Map();
+    allActiveParticipants.forEach((p) => {
+      const yr = p.academicYear || 'Unspecified';
+      map.set(yr, (map.get(yr) || 0) + 1);
+    });
+    return Array.from(map.entries()).map(([year, participants]) => ({
+      year,
+      participants,
+    }));
+  }, [allActiveParticipants]);
 
-  // Analytics 1: Registration Trends (by registration date)
+  // Chart 4: Event-wise Registration Distribution
+  const eventDistribution = useMemo(() => {
+    const countsByEvent = new Map();
+    activeRegistrations.forEach((reg) => {
+      const curr = countsByEvent.get(reg.eventId) || {
+        records: 0,
+        participants: 0,
+      };
+      curr.records += 1;
+      curr.participants += Number(reg.participantCount) || 1;
+      countsByEvent.set(reg.eventId, curr);
+    });
+
+    return events.map((evt) => {
+      const stats = countsByEvent.get(evt.id) || {
+        records: 0,
+        participants: 0,
+      };
+      return {
+        name: evt.title.length > 16 ? `${evt.title.slice(0, 16)}…` : evt.title,
+        Registrations: stats.records,
+        Participants: Math.max(stats.participants, Number(evt.registeredCount) || 0),
+      };
+    });
+  }, [events, activeRegistrations]);
+
+  // Chart 5: Registration Trends
   const registrationTrends = useMemo(() => {
     const byDay = new Map();
     activeRegistrations.forEach((reg) => {
-      const key = formatDateKey(reg.registeredAt);
-      if (!key) return;
-      byDay.set(key, (byDay.get(key) || 0) + 1);
+      const d = new Date(reg.registeredAt);
+      if (Number.isNaN(d.getTime())) return;
+      const key = d.toISOString().slice(0, 10);
+      const curr = byDay.get(key) || { registrations: 0, participants: 0 };
+      curr.registrations += 1;
+      curr.participants += Number(reg.participantCount) || 1;
+      byDay.set(key, curr);
     });
 
     return Array.from(byDay.entries())
       .sort(([a], [b]) => a.localeCompare(b))
-      .map(([isoDay, count]) => ({
+      .map(([isoDay, val]) => ({
         date: new Date(`${isoDay}T00:00:00`).toLocaleDateString(undefined, {
           month: 'short',
           day: 'numeric',
         }),
-        registrations: count,
+        ...val,
       }));
   }, [activeRegistrations]);
 
-  // Analytics 2: Event Category Distribution (number of events per category)
-  const categoryDistribution = useMemo(() => {
-    const counts = new Map();
-    events.forEach((evt) => {
-      const cat = evt.category || 'Other';
-      counts.set(cat, (counts.get(cat) || 0) + 1);
-    });
-    return Array.from(counts.entries())
-      .map(([category, count]) => ({ category, count }))
-      .sort((a, b) => b.count - a.count);
-  }, [events]);
-
-  // Analytics 3: Popular Events (highest active registrations)
-  const popularEvents = useMemo(
-    () =>
-      events
-        .map((evt) => {
-          const activeCount = Math.max(
-            trackedCountsByEvent.get(evt.id) || 0,
-            Number(evt.registeredCount) || 0
-          );
-          return {
-            id: evt.id,
-            name: evt.title.length > 18 ? `${evt.title.slice(0, 18)}…` : evt.title,
-            registrations: activeCount,
-            capacity: Number(evt.capacity) || 0,
-          };
-        })
-        .sort((a, b) => b.registrations - a.registrations)
-        .slice(0, 6),
-    [events, trackedCountsByEvent]
-  );
-
-  // Recent Events (latest 5)
-  const recentEvents = useMemo(
-    () =>
-      [...events]
-        .sort((a, b) =>
-          String(b.createdAt || b.date || '').localeCompare(
-            String(a.createdAt || a.date || '')
-          )
-        )
-        .slice(0, 5),
-    [events]
-  );
-
-  // Recent Registrations (latest 5 active)
-  const recentRegistrations = useMemo(
-    () =>
-      [...activeRegistrations]
-        .sort((a, b) =>
-          String(b.registeredAt || '').localeCompare(String(a.registeredAt || ''))
-        )
-        .slice(0, 5),
-    [activeRegistrations]
-  );
-
   return (
     <div className="space-y-8">
-      {/* A. Welcome Section & F. Quick Actions */}
-      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-slate-900 via-indigo-950 to-violet-950 p-6 text-white shadow-lg shadow-slate-950/10 sm:p-8">
-        <div className="pointer-events-none absolute -top-16 -right-12 h-56 w-56 rounded-full bg-indigo-500/20 blur-2xl" />
-        <div className="pointer-events-none absolute -bottom-16 left-1/3 h-44 w-44 rounded-full bg-violet-500/20 blur-2xl" />
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+            Admin Dashboard
+          </h1>
+          <p className="mt-1 text-sm text-slate-600">
+            Signed in as {user.name} ({user.title || user.role}) — Real-time
+            registration and participant analytics.
+          </p>
+        </div>
 
-        <div className="relative z-10 flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
-          <div>
-            <div className="flex flex-wrap items-center gap-2.5">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-indigo-100 backdrop-blur-xs">
-                <ShieldCheck className="h-3.5 w-3.5 text-amber-300" />
-                Welcome, Admin
-              </span>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-medium text-slate-200">
-                <Calendar className="h-3.5 w-3.5 text-indigo-300" />
-                {formattedToday}
-              </span>
+        <div className="flex flex-wrap gap-2.5">
+          <Link
+            to="/admin/registrations"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50"
+          >
+            <ClipboardList className="h-4 w-4 text-indigo-600" />
+            Manage Registrations
+          </Link>
+          <Link
+            to="/admin/events"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-indigo-700"
+          >
+            <PlusCircle className="h-4 w-4" />
+            Manage Events
+          </Link>
+        </div>
+      </div>
+
+      {/* 8 Dynamic Registration & Participant KPIs */}
+      {showLegacyBanner && (
+        <div className="flex flex-col justify-between gap-3 rounded-2xl border border-indigo-200 bg-indigo-50/80 p-4 sm:flex-row sm:items-center">
+          <div className="flex items-start gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white">
+              <Database className="h-4 w-4" />
             </div>
-
-            <h1 className="mt-3 text-2xl font-bold tracking-tight sm:text-3xl">
-              {user?.name || 'Administrator'} — Analytics Overview
-            </h1>
-            <p className="mt-1.5 max-w-xl text-sm text-slate-300">
-              Monitor live campus event performance, registration trends,
-              category distribution, and student activity in one place.
-            </p>
+            <div>
+              <p className="text-sm font-semibold text-indigo-950">
+                Legacy Browser Data Detected
+              </p>
+              <p className="text-xs text-indigo-800">
+                Existing Eventify events or registrations were found in localStorage. Import them safely into MongoDB without overwriting server records.
+              </p>
+            </div>
           </div>
-
-          <div className="flex flex-wrap gap-2.5">
-            <Link to="/admin/events">
-              <Button className="bg-indigo-500 text-white hover:bg-indigo-400">
-                <CalendarPlus className="h-4 w-4" />
-                Manage Events
-              </Button>
-            </Link>
-            <Link to="/admin/registrations">
-              <Button
-                variant="outline"
-                className="border-white/20 bg-white/10 text-white hover:border-white/30 hover:bg-white/20 hover:text-white"
-              >
-                <ClipboardList className="h-4 w-4" />
-                View Registrations
-              </Button>
-            </Link>
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                markLegacyMigrated();
+                setShowLegacyBanner(false);
+              }}
+              className="rounded-lg border border-indigo-200 bg-white px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+            >
+              Dismiss
+            </button>
+            <button
+              type="button"
+              disabled={migrating}
+              onClick={handleMigrateLegacyData}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+            >
+              {migrating && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              Import to MongoDB
+            </button>
           </div>
         </div>
-      </section>
+      )}
 
-      {/* B. Statistics Cards */}
+      {loadError && (
+        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {loadError}
+        </div>
+      )}
+
+      {loading && events.length === 0 ? (
+        <div className="flex items-center justify-center rounded-2xl border border-slate-200 bg-white p-14 text-slate-500">
+          <Loader2 className="mr-2 h-5 w-5 animate-spin text-indigo-600" />
+          Loading real-time MongoDB analytics...
+        </div>
+      ) : null}
+
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatsCard
-          index={0}
-          title="Total Events"
-          value={totalEvents}
-          subtitle="Stored in eventify_events"
-          icon={CalendarDays}
-          variant="indigo"
-          badge="Live"
-        />
-        <StatsCard
-          index={1}
           title="Total Registrations"
           value={totalRegistrations}
-          subtitle="Active student registrations"
+          subtitle="All submitted records"
+          icon={ClipboardList}
+          variant="indigo"
+        />
+        <StatsCard
+          title="Individual Registrations"
+          value={individualRegistrations.length}
+          subtitle="Active solo entries"
+          icon={User}
+          variant="indigo"
+        />
+        <StatsCard
+          title="Team Registrations"
+          value={teamRegistrations.length}
+          subtitle={`${totalTeams} active team(s)`}
           icon={Users}
+          variant="amber"
+        />
+        <StatsCard
+          title="Total Participants"
+          value={totalParticipants}
+          subtitle="Active leaders + members"
+          icon={CalendarDays}
           variant="emerald"
         />
         <StatsCard
-          index={2}
-          title="Upcoming Events"
-          value={upcomingEventsCount}
-          subtitle="Scheduled ahead on campus"
-          icon={CalendarCheck2}
-          variant="violet"
+          title="Total Teams"
+          value={totalTeams}
+          subtitle="Active competing teams"
+          icon={Users}
+          variant="indigo"
         />
         <StatsCard
-          index={3}
-          title="Event Categories"
-          value={totalCategoriesCount}
-          subtitle="Distinct active categories"
-          icon={LayoutGrid}
+          title="Pending Registrations"
+          value={pendingRegistrations}
+          subtitle="Awaiting approval"
+          icon={Clock}
+          variant="amber"
+        />
+        <StatsCard
+          title="Approved Registrations"
+          value={approvedRegistrations}
+          subtitle="Confirmed passes"
+          icon={CheckCircle2}
+          variant="emerald"
+        />
+        <StatsCard
+          title="Rejected Registrations"
+          value={rejectedRegistrations}
+          subtitle="Excluded from capacity"
+          icon={XCircle}
           variant="amber"
         />
       </div>
 
-      {/* C. Registration Analytics (Recharts) */}
-      <AdminAnalyticsCharts
-        registrationTrends={registrationTrends}
-        categoryDistribution={categoryDistribution}
-        popularEvents={popularEvents}
-      />
+      {/* Analytics Row 1: Individual vs Team & Registration Trends */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <section className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs">
+          <h2 className="text-base font-semibold text-slate-900">
+            Individual vs Team Split
+          </h2>
+          <p className="mb-4 text-xs text-slate-500">
+            Active registration type breakdown
+          </p>
 
-      {/* D. Recent Events & E. Recent Registrations */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        {/* D. Recent Events */}
-        <section className="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs">
-          <div>
-            <div className="mb-4 flex items-center justify-between gap-2">
-              <div>
-                <h2 className="text-base font-semibold text-slate-900">
-                  Recent Events
-                </h2>
-                <p className="text-xs text-slate-500">
-                  Latest events published on Eventify
-                </p>
-              </div>
-              <Link to="/admin/events">
-                <Button size="sm" variant="outline">
-                  View All
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </Button>
-              </Link>
+          {typeDistribution.length === 0 ? (
+            <div className="flex h-56 items-center justify-center rounded-xl border border-dashed border-slate-200 text-xs text-slate-500">
+              No active registrations yet.
             </div>
-
-            {recentEvents.length === 0 ? (
-              <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-4 py-10 text-center">
-                <CalendarDays className="mb-2 h-8 w-8 text-slate-300" />
-                <p className="text-sm font-semibold text-slate-700">
-                  No events available
-                </p>
-                <p className="mt-1 text-xs text-slate-500">
-                  Events created by the team will appear here.
-                </p>
-              </div>
-            ) : (
-              <div className="divide-y divide-slate-100">
-                {recentEvents.map((evt) => {
-                  const catBadge =
-                    CATEGORY_BADGES[evt.category] || CATEGORY_BADGES.Other;
-                  const regCount = Math.max(
-                    trackedCountsByEvent.get(evt.id) || 0,
-                    Number(evt.registeredCount) || 0
-                  );
-                  return (
-                    <div
-                      key={evt.id}
-                      className="flex flex-col justify-between gap-2 py-3.5 first:pt-1 last:pb-1 sm:flex-row sm:items-center"
-                    >
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p className="truncate text-sm font-semibold text-slate-900">
-                            {evt.title}
-                          </p>
-                          <span
-                            className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${catBadge}`}
-                          >
-                            {evt.category}
-                          </span>
-                        </div>
-                        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
-                          <span className="inline-flex items-center gap-1">
-                            <Calendar className="h-3.5 w-3.5 text-slate-400" />
-                            {evt.date}
-                          </span>
-                          <span className="inline-flex items-center gap-1 truncate">
-                            <MapPin className="h-3.5 w-3.5 text-slate-400" />
-                            {evt.venue}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="shrink-0 text-left sm:text-right">
-                        <span className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
-                          <Users className="h-3.5 w-3.5 text-indigo-500" />
-                          {regCount}
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+          ) : (
+            <div className="h-56 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={typeDistribution}
+                    dataKey="value"
+                    nameKey="name"
+                    cx="50%"
+                    cy="50%"
+                    innerRadius={45}
+                    outerRadius={75}
+                    paddingAngle={4}
+                  >
+                    {typeDistribution.map((entry, idx) => (
+                      <Cell
+                        key={entry.name}
+                        fill={DIST_COLORS[idx % DIST_COLORS.length]}
+                      />
+                    ))}
+                  </Pie>
+                  <Tooltip contentStyle={TOOLTIP_STYLE} />
+                  <Legend wrapperStyle={{ fontSize: '12px' }} />
+                </PieChart>
+              </ResponsiveContainer>
+            </div>
+          )}
         </section>
 
-        {/* E. Recent Registrations */}
-        <section className="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs">
-          <div>
-            <div className="mb-4 flex items-center justify-between gap-2">
-              <div>
-                <h2 className="text-base font-semibold text-slate-900">
-                  Recent Registrations
-                </h2>
-                <p className="text-xs text-slate-500">
-                  Latest active student sign-ups
-                </p>
-              </div>
-              <Link to="/admin/registrations">
-                <Button size="sm" variant="outline">
-                  View All
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </Button>
-              </Link>
+        <section className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs lg:col-span-2">
+          <h2 className="text-base font-semibold text-slate-900">
+            Registration Trends
+          </h2>
+          <p className="mb-4 text-xs text-slate-500">
+            Registrations and participants over time
+          </p>
+
+          {registrationTrends.length === 0 ? (
+            <div className="flex h-56 items-center justify-center rounded-xl border border-dashed border-slate-200 text-xs text-slate-500">
+              No registration timeline data yet.
             </div>
-
-            {recentRegistrations.length === 0 ? (
-              <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-4 py-10 text-center">
-                <ClipboardList className="mb-2 h-8 w-8 text-slate-300" />
-                <p className="text-sm font-semibold text-slate-700">
-                  No active registrations yet
-                </p>
-                <p className="mt-1 text-xs text-slate-500">
-                  Student registrations will appear here once submitted.
-                </p>
-              </div>
-            ) : (
-              <div className="divide-y divide-slate-100">
-                {recentRegistrations.map((reg) => (
-                  <div
-                    key={reg.id}
-                    className="flex flex-col justify-between gap-2 py-3.5 first:pt-1 last:pb-1 sm:flex-row sm:items-center"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-slate-900">
-                        {reg.studentName}
-                      </p>
-                      <p className="truncate text-xs text-slate-500">
-                        {reg.studentEmail}
-                      </p>
-                      <p className="mt-1 truncate text-xs font-medium text-indigo-700">
-                        {reg.eventTitle}
-                      </p>
-                    </div>
-
-                    <span className="shrink-0 text-xs font-medium text-slate-500">
-                      {formatShortDate(reg.registeredAt)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+          ) : (
+            <div className="h-56 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={registrationTrends}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                  <XAxis dataKey="date" tick={{ fontSize: 11 }} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                  <Tooltip contentStyle={TOOLTIP_STYLE} />
+                  <Legend wrapperStyle={{ fontSize: '12px' }} />
+                  <Area
+                    type="monotone"
+                    dataKey="participants"
+                    name="Participants"
+                    stroke="#4f46e5"
+                    fill="#e0e7ff"
+                    strokeWidth={2}
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="registrations"
+                    name="Registrations"
+                    stroke="#7c3aed"
+                    fill="#ede9fe"
+                    strokeWidth={2}
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+          )}
         </section>
       </div>
+
+      {/* Analytics Row 2: Department-wise & Year-wise Participant Distribution */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <section className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs">
+          <h2 className="text-base font-semibold text-slate-900">
+            Department-wise Participant Distribution
+          </h2>
+          <p className="mb-4 text-xs text-slate-500">
+            Total active participants across academic departments
+          </p>
+
+          {departmentDistribution.length === 0 ? (
+            <div className="flex h-60 items-center justify-center rounded-xl border border-dashed border-slate-200 text-xs text-slate-500">
+              No department data yet.
+            </div>
+          ) : (
+            <div className="h-60 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={departmentDistribution}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                  <XAxis dataKey="department" tick={{ fontSize: 10 }} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                  <Tooltip contentStyle={TOOLTIP_STYLE} />
+                  <Bar
+                    dataKey="participants"
+                    name="Participants"
+                    fill="#4f46e5"
+                    radius={[6, 6, 0, 0]}
+                    maxBarSize={36}
+                  />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </section>
+
+        <section className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs">
+          <h2 className="text-base font-semibold text-slate-900">
+            Year-wise Participant Distribution
+          </h2>
+          <p className="mb-4 text-xs text-slate-500">
+            Participants grouped by academic year
+          </p>
+
+          {yearDistribution.length === 0 ? (
+            <div className="flex h-60 items-center justify-center rounded-xl border border-dashed border-slate-200 text-xs text-slate-500">
+              No academic year data yet.
+            </div>
+          ) : (
+            <div className="h-60 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={yearDistribution}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                  <XAxis dataKey="year" tick={{ fontSize: 11 }} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                  <Tooltip contentStyle={TOOLTIP_STYLE} />
+                  <Bar
+                    dataKey="participants"
+                    name="Participants"
+                    fill="#7c3aed"
+                    radius={[6, 6, 0, 0]}
+                    maxBarSize={36}
+                  />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* Analytics Row 3: Event-wise Registration Distribution */}
+      <section className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-semibold text-slate-900">
+              Event-wise Registration Distribution
+            </h2>
+            <p className="text-xs text-slate-500">
+              Active registrations and total participants across campus events
+            </p>
+          </div>
+          <Link
+            to="/admin/registrations"
+            className="text-xs font-semibold text-indigo-600 hover:underline"
+          >
+            View All Registrations →
+          </Link>
+        </div>
+
+        <div className="h-72 w-full">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={eventDistribution}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+              <XAxis dataKey="name" tick={{ fontSize: 11 }} />
+              <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+              <Tooltip contentStyle={TOOLTIP_STYLE} />
+              <Legend wrapperStyle={{ fontSize: '12px' }} />
+              <Bar
+                dataKey="Participants"
+                fill="#4f46e5"
+                radius={[6, 6, 0, 0]}
+                maxBarSize={36}
+              />
+              <Bar
+                dataKey="Registrations"
+                fill="#10b981"
+                radius={[6, 6, 0, 0]}
+                maxBarSize={36}
+              />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      </section>
+
+      {/* Popular Categories & Recommendation Engagement Analytics (privacy-preserving) */}
+      {recAnalytics && (
+        <section className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs">
+          <div className="mb-4 flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+            <div>
+              <h2 className="text-base font-semibold text-slate-900">
+                Popular Categories &amp; Recommendation Engagement
+              </h2>
+              <p className="text-xs text-slate-500">
+                Aggregated category popularity, recommendation impressions, clicks, and wishlist saves (privacy-safe)
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2 text-xs">
+              <span className="rounded-full bg-indigo-50 px-3 py-1 font-semibold text-indigo-700">
+                Impressions: {recAnalytics.summary?.totalImpressions || 0}
+              </span>
+              <span className="rounded-full bg-emerald-50 px-3 py-1 font-semibold text-emerald-700">
+                Clicks: {recAnalytics.summary?.totalClicks || 0} (
+                {recAnalytics.summary?.overallCtr || 0}% CTR)
+              </span>
+              <span className="rounded-full bg-rose-50 px-3 py-1 font-semibold text-rose-700">
+                Saves: {recAnalytics.summary?.totalWishlistSaves || 0}
+              </span>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
+              <thead className="bg-slate-50 text-[11px] font-semibold tracking-wider text-slate-500 uppercase">
+                <tr>
+                  <th className="px-4 py-2.5">Category</th>
+                  <th className="px-4 py-2.5">Events</th>
+                  <th className="px-4 py-2.5">Registrations</th>
+                  <th className="px-4 py-2.5">Rec Impressions</th>
+                  <th className="px-4 py-2.5">Rec Clicks</th>
+                  <th className="px-4 py-2.5">Engagement CTR</th>
+                  <th className="px-4 py-2.5">Wishlist Saves</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {(recAnalytics.categories || []).map((cat) => (
+                  <tr key={cat.category} className="hover:bg-slate-50/70">
+                    <td className="px-4 py-2.5 font-semibold text-slate-900">
+                      {cat.category}
+                    </td>
+                    <td className="px-4 py-2.5 text-slate-600">
+                      {cat.eventCount}
+                    </td>
+                    <td className="px-4 py-2.5 font-semibold text-indigo-700">
+                      {cat.activeRegistrations}
+                    </td>
+                    <td className="px-4 py-2.5 text-slate-600">
+                      {cat.impressions}
+                    </td>
+                    <td className="px-4 py-2.5 text-slate-600">{cat.clicks}</td>
+                    <td className="px-4 py-2.5 font-semibold text-emerald-700">
+                      {cat.engagementRate}%
+                    </td>
+                    <td className="px-4 py-2.5 text-rose-600">
+                      {cat.wishlistSaves}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {/* Recent Registrations Snapshot */}
+      <section className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs">
+        <div className="mb-4 flex items-center justify-between">
+          <div>
+            <h2 className="text-base font-semibold text-slate-900">
+              Recent Registrations
+            </h2>
+            <p className="text-xs text-slate-500">
+              Latest submissions across Individual &amp; Team registrations
+            </p>
+          </div>
+          <Link
+            to="/admin/registrations"
+            className="text-xs font-semibold text-indigo-600 hover:underline"
+          >
+            Open Manage Registrations →
+          </Link>
+        </div>
+
+        {registrations.length === 0 ? (
+          <p className="py-6 text-center text-xs text-slate-500">
+            No registrations recorded yet.
+          </p>
+        ) : (
+          <div className="divide-y divide-slate-100">
+            {registrations.slice(0, 5).map((reg) => {
+              const event = eventsById.get(reg.eventId);
+              return (
+                <div
+                  key={reg.id}
+                  className="flex flex-col justify-between gap-2 py-3 sm:flex-row sm:items-center"
+                >
+                  <div>
+                    <p className="text-sm font-semibold text-slate-900">
+                      {reg.teamName
+                        ? `${reg.teamName} (${reg.teamLeader?.name})`
+                        : reg.participant?.name || reg.studentName}{' '}
+                      <span className="ml-1 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600 capitalize">
+                        {reg.registrationType}
+                      </span>
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      {event?.title || 'Event'} • {reg.participantCount}{' '}
+                      participant(s)
+                    </p>
+                  </div>
+                  <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700 capitalize">
+                    {reg.status}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      <Toast toast={toast} onDismiss={() => setToast(null)} />
     </div>
   );
 }

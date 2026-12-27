@@ -1,561 +1,458 @@
-import { motion } from 'framer-motion';
 import {
-  ArrowRight,
-  Building2,
   Calendar,
-  CalendarCheck2,
   CalendarDays,
-  CheckCircle2,
   ClipboardCheck,
   Clock,
-  Compass,
   Eye,
+  Heart,
+  Loader2,
   MapPin,
+  QrCode,
+  RefreshCw,
+  SlidersHorizontal,
   Sparkles,
   Ticket,
-  Users,
+  Wand2,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
+import DigitalEventPassCard from '../components/DigitalEventPassCard';
 import EventCard from '../components/EventCard';
-import RecentActivity from '../components/RecentActivity';
+import EventPassModal from '../components/EventPassModal';
+import RegistrationModal from '../components/RegistrationModal';
 import StatsCard from '../components/StatsCard';
-import Button from '../components/ui/Button';
-import ConfirmDialog from '../components/ui/ConfirmDialog';
+import StudentInterestsModal from '../components/StudentInterestsModal';
+import Toast from '../components/Toast';
 import { useAuth } from '../context/AuthContext';
-import { useToast } from '../context/ToastContext';
 import {
   cancelStudentRegistration,
   getAllEvents,
   getAvailableSeats,
-  registerStudentForEvent,
+  getMyPasses,
+  getMyRecommendations,
+  getMyRegistrations,
+  toggleEventWishlist,
+  trackRecommendationClick,
 } from '../services/eventService';
-import { getActivities, getUserRegistrations } from '../services/storage';
 
 export default function StudentDashboard() {
-  const { user } = useAuth();
-  const { toast } = useToast();
+  const { user, updateProfile, refreshProfile } = useAuth();
+  const [events, setEvents] = useState([]);
+  const [registrations, setRegistrations] = useState([]);
+  const [passes, setPasses] = useState([]);
+  const [recData, setRecData] = useState({
+    engine: 'rule_based',
+    recommendations: [],
+  });
+  const [loadingRecs, setLoadingRecs] = useState(true);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [registerModalEvent, setRegisterModalEvent] = useState(null);
+  const [selectedPass, setSelectedPass] = useState(null);
+  const [interestsModalOpen, setInterestsModalOpen] = useState(false);
+  const [toast, setToast] = useState(null);
 
-  const [events, setEvents] = useState(() => getAllEvents());
-  const [registrations, setRegistrations] = useState(() =>
-    getUserRegistrations(user?.email)
-  );
-  const [activities, setActivities] = useState(() => getActivities());
-  const [cancelTarget, setCancelTarget] = useState(null);
-
-  const eventsById = useMemo(
-    () => new Map(events.map((evt) => [evt.id, evt])),
-    [events]
-  );
-
-  // Only count active registrations whose events still exist
-  const activeRegisteredEvents = useMemo(
-    () =>
-      registrations
-        .map((reg) => {
-          const event = eventsById.get(reg.eventId);
-          return event && event.status !== 'Cancelled'
-            ? { ...event, registrationDate: reg.registeredAt }
-            : null;
-        })
-        .filter(Boolean),
-    [registrations, eventsById]
-  );
-
-  const registeredEventIds = useMemo(
-    () => new Set(activeRegisteredEvents.map((evt) => evt.id)),
-    [activeRegisteredEvents]
-  );
-
-  const availableEvents = useMemo(
-    () =>
-      events.filter(
-        (evt) =>
-          evt.status !== 'Cancelled' &&
-          evt.status !== 'Completed' &&
-          evt.status !== 'Closed'
-      ),
-    [events]
-  );
-
-  // Featured upcoming event: prioritize soonest upcoming event with available seats
-  const featuredEvent = useMemo(() => {
-    const sorted = [...availableEvents].sort((a, b) =>
-      String(a.date || '').localeCompare(String(b.date || ''))
-    );
-    return sorted.find((evt) => getAvailableSeats(evt) > 0) || sorted[0] || null;
-  }, [availableEvents]);
-
-  const upcomingRegisteredEvents = useMemo(
-    () =>
-      activeRegisteredEvents
-        .filter(
-          (evt) =>
-            evt.status !== 'Completed' &&
-            evt.status !== 'Past' &&
-            evt.status !== 'Closed'
-        )
-        .sort((a, b) => String(a.date || '').localeCompare(String(b.date || ''))),
-    [activeRegisteredEvents]
-  );
-
-  const recentlyAddedEvents = useMemo(
-    () =>
-      [...availableEvents]
-        .sort((a, b) =>
-          String(b.createdAt || '').localeCompare(String(a.createdAt || ''))
-        )
-        .slice(0, 4),
-    [availableEvents]
-  );
-
-  const totalOpenSeats = useMemo(
-    () =>
-      availableEvents.reduce((sum, evt) => sum + getAvailableSeats(evt), 0),
-    [availableEvents]
-  );
-
-  const categoryStats = useMemo(
-    () =>
-      Object.values(
-        availableEvents.reduce((acc, evt) => {
-          if (!acc[evt.category]) {
-            acc[evt.category] = {
-              category: evt.category,
-              Available: 0,
-              Filled: 0,
-            };
-          }
-          acc[evt.category].Filled += evt.registeredCount;
-          acc[evt.category].Available += getAvailableSeats(evt);
-          return acc;
-        }, {})
-      ),
-    [availableEvents]
-  );
-
-  function refreshData() {
-    setEvents(getAllEvents());
-    setRegistrations(getUserRegistrations(user?.email));
-    setActivities(getActivities());
-  }
-
-  function handleRegisterToggle(event) {
-    if (!event) return;
-
-    if (registeredEventIds.has(event.id)) {
-      setCancelTarget(event);
-      return;
+  const loadRecommendations = useCallback(async (forceRefresh = false) => {
+    setLoadingRecs(true);
+    try {
+      const data = await getMyRecommendations({
+        refresh: forceRefresh ? 'true' : 'false',
+        limit: 4,
+      });
+      if (data) {
+        setRecData(data);
+      }
+    } catch {
+      // Keep dashboard functional if recommendations fail
+    } finally {
+      setLoadingRecs(false);
     }
+  }, []);
 
-    const result = registerStudentForEvent(event.id, user);
-    if (result.success) {
-      toast.success(
-        'Registration successful',
-        `You are confirmed for "${event.title}".`
-      );
-      refreshData();
+  const refreshData = useCallback(async () => {
+    try {
+      setLoadError('');
+      const [eventsList, myRegs, myPasses] = await Promise.all([
+        getAllEvents(),
+        getMyRegistrations(false),
+        getMyPasses().catch(() => []),
+      ]);
+      setEvents(eventsList);
+      setRegistrations(myRegs);
+      setPasses(Array.isArray(myPasses) ? myPasses : []);
+      loadRecommendations(false);
+    } catch (err) {
+      setLoadError(err.message || 'Unable to load dashboard data.');
+    } finally {
+      setLoading(false);
+    }
+  }, [loadRecommendations]);
+
+  async function handleSaveInterests(payload) {
+    const res = await updateProfile(payload);
+    if (res.success) {
+      setInterestsModalOpen(false);
+      await loadRecommendations(true);
+      setToast({
+        type: 'success',
+        title: 'Interests Updated',
+        message: 'Personalized event recommendations refreshed.',
+      });
     } else {
-      toast.error('Registration unavailable', result.message);
+      setToast({
+        type: 'error',
+        title: 'Update Failed',
+        message: res.message,
+      });
     }
   }
 
-  function handleConfirmCancel() {
-    if (!cancelTarget) return;
+  async function handleToggleWishlist(eventId) {
+    try {
+      const res = await toggleEventWishlist(eventId);
+      setRecData((prev) => ({
+        ...prev,
+        recommendations: (prev.recommendations || []).map((item) =>
+          item.eventId === eventId ? { ...item, isSaved: res.saved } : item
+        ),
+      }));
+      await refreshProfile();
+      setToast({
+        type: 'info',
+        title: res.saved ? 'Saved to Wishlist' : 'Removed from Wishlist',
+        message: res.saved
+          ? 'Your preferences were updated with this saved event.'
+          : 'Event removed from your wishlist.',
+      });
+    } catch {
+      // Ignore error
+    }
+  }
 
-    const result = cancelStudentRegistration(cancelTarget.id, user);
+  useEffect(() => {
+    const id = setTimeout(refreshData, 0);
+    return () => clearTimeout(id);
+  }, [refreshData]);
+
+  const registrationsByEventId = useMemo(
+    () => new Map(registrations.map((reg) => [reg.eventId, reg])),
+    [registrations]
+  );
+
+  const totalAvailableSeats = events.reduce(
+    (sum, evt) => sum + getAvailableSeats(evt),
+    0
+  );
+
+  async function handleCancel(event) {
+    const activeReg = registrationsByEventId.get(event.id);
+    if (!activeReg) return;
+
+    const result = await cancelStudentRegistration(activeReg.id);
     if (result.success) {
-      toast.success(
-        'Registration cancelled',
-        `Your pass for "${cancelTarget.title}" was cancelled.`
-      );
-      refreshData();
+      await refreshData();
+      setToast({
+        type: 'info',
+        title: 'Registration Cancelled',
+        message: `Cancelled registration for "${event.title}".`,
+      });
     } else {
-      toast.error('Cancellation failed', result.message);
+      setToast({
+        type: 'error',
+        title: 'Cancellation Failed',
+        message: result.message,
+      });
     }
-    setCancelTarget(null);
   }
-
-  const featuredAvailable = featuredEvent ? getAvailableSeats(featuredEvent) : 0;
-  const featuredRegistered = featuredEvent
-    ? registeredEventIds.has(featuredEvent.id)
-    : false;
-  const featuredFull = featuredAvailable === 0 && !featuredRegistered;
 
   return (
     <div className="space-y-8">
-      {/* Gradient Welcome Banner + Quick Navigation */}
-      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-indigo-600 via-indigo-600 to-violet-600 p-6 text-white shadow-lg shadow-indigo-950/10 sm:p-8">
-        <div className="pointer-events-none absolute -top-12 -right-12 h-52 w-52 rounded-full bg-white/10 blur-2xl" />
-        <div className="pointer-events-none absolute -bottom-16 left-1/3 h-40 w-40 rounded-full bg-violet-400/20 blur-2xl" />
-
-        <div className="relative z-10 flex flex-col justify-between gap-6 md:flex-row md:items-center">
-          <div>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-indigo-50 backdrop-blur-xs">
-              <Sparkles className="h-3.5 w-3.5" />
-              Student Portal • {user.department}
-              {user.year ? ` (${user.year})` : ''}
-            </span>
-            <h1 className="mt-3 text-2xl font-bold tracking-tight sm:text-3xl">
-              Welcome back, {user.name}
-            </h1>
-            <p className="mt-1.5 max-w-xl text-sm text-indigo-100">
-              Track your upcoming passes, discover newly added college events,
-              and reserve seats before they fill up.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap gap-2.5">
-            <Link to="/events">
-              <Button
-                variant="outline"
-                className="border-white/25 bg-white text-indigo-700 hover:bg-indigo-50 hover:text-indigo-800"
-              >
-                <Compass className="h-4 w-4" />
-                Browse Events
-                <ArrowRight className="h-4 w-4" />
-              </Button>
-            </Link>
-            <Link to="/student/registrations">
-              <Button
-                variant="outline"
-                className="border-white/25 bg-white/10 text-white hover:border-white/40 hover:bg-white/20 hover:text-white"
-              >
-                <ClipboardCheck className="h-4 w-4" />
-                My Registrations
-              </Button>
-            </Link>
-          </div>
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+            Welcome back, {user.name}
+          </h1>
+          <p className="mt-1 text-sm text-slate-600">
+            {user.department} {user.year ? `• ${user.year}` : ''} — Explore and
+            register for upcoming college events.
+          </p>
         </div>
-      </section>
 
-      {/* Dynamic Statistics Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Link
+          to="/events"
+          className="inline-flex items-center gap-2 self-start rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition-all duration-200 hover:bg-indigo-700"
+        >
+          <Sparkles className="h-4 w-4" />
+          Browse All Events
+        </Link>
+      </div>
+
+      {loadError && (
+        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {loadError}
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatsCard
-          index={0}
-          title="Available Events"
-          value={availableEvents.length}
-          subtitle="Open for discovery"
+          title="Total Campus Events"
+          value={events.length}
+          subtitle="Scheduled this semester"
           icon={CalendarDays}
           variant="indigo"
-          badge="Live"
+          badge="Active"
         />
         <StatsCard
-          index={1}
-          title="Registered Events"
-          value={activeRegisteredEvents.length}
-          subtitle="Confirmed passes"
+          title="My Active Passes"
+          value={registrations.length}
+          subtitle="Pending & approved registrations"
           icon={ClipboardCheck}
           variant="emerald"
         />
         <StatsCard
-          index={2}
-          title="Upcoming Registered"
-          value={upcomingRegisteredEvents.length}
-          subtitle="Scheduled on your calendar"
-          icon={CalendarCheck2}
-          variant="violet"
-        />
-        <StatsCard
-          index={3}
-          title="Open Seats"
-          value={totalOpenSeats}
-          subtitle="Available across campus"
+          title="Open Spots Remaining"
+          value={totalAvailableSeats}
+          subtitle="Across all campus events"
           icon={Ticket}
           variant="amber"
         />
       </div>
 
-      {/* Featured Upcoming Event Spotlight */}
-      {featuredEvent && (
-        <motion.section
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.25, ease: 'easeOut' }}
-          className="group overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-xs transition-all duration-200 hover:border-indigo-200/80 hover:shadow-md"
-        >
-          <div className="grid grid-cols-1 lg:grid-cols-5">
-            <Link
-              to={`/events/${featuredEvent.id}`}
-              className="relative aspect-video overflow-hidden bg-slate-100 lg:col-span-2 lg:aspect-auto"
-            >
-              <img
-                src={featuredEvent.image}
-                alt={featuredEvent.title}
-                className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
-              />
-              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/60 via-transparent to-transparent" />
-              <span className="absolute top-4 left-4 inline-flex items-center gap-1.5 rounded-full bg-indigo-600/95 px-3 py-1 text-xs font-semibold text-white shadow-sm backdrop-blur-xs">
-                <Sparkles className="h-3.5 w-3.5" />
-                Featured Upcoming Event
-              </span>
-            </Link>
-
-            <div className="flex flex-col justify-between p-6 sm:p-7 lg:col-span-3">
-              <div>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700 ring-1 ring-indigo-100">
-                    {featuredEvent.category}
-                  </span>
-                  {featuredRegistered ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200">
-                      <CheckCircle2 className="h-3.5 w-3.5" />
-                      Registered
-                    </span>
-                  ) : (
-                    <span
-                      className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                        featuredFull
-                          ? 'bg-red-50 text-red-700 ring-1 ring-red-200'
-                          : 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
-                      }`}
-                    >
-                      {featuredFull
-                        ? 'Event Full'
-                        : `${featuredAvailable} of ${featuredEvent.capacity} seats left`}
-                    </span>
-                  )}
-                </div>
-
-                <Link
-                  to={`/events/${featuredEvent.id}`}
-                  className="mt-3 block text-xl font-bold tracking-tight text-slate-900 transition-colors hover:text-indigo-700 sm:text-2xl"
-                >
-                  {featuredEvent.title}
-                </Link>
-
-                <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-slate-600">
-                  {featuredEvent.description}
-                </p>
-
-                <div className="mt-4 grid grid-cols-1 gap-2.5 text-xs text-slate-600 sm:grid-cols-2">
-                  <span className="inline-flex items-center gap-2 font-medium">
-                    <Calendar className="h-4 w-4 text-indigo-500" />
-                    {featuredEvent.date}
-                  </span>
-                  <span className="inline-flex items-center gap-2 font-medium">
-                    <Clock className="h-4 w-4 text-indigo-500" />
-                    {featuredEvent.time}
-                  </span>
-                  <span className="inline-flex items-center gap-2">
-                    <MapPin className="h-4 w-4 text-indigo-500" />
-                    {featuredEvent.venue}
-                  </span>
-                  <span className="inline-flex items-center gap-2">
-                    <Building2 className="h-4 w-4 text-indigo-500" />
-                    {featuredEvent.organizer}
-                  </span>
-                </div>
-              </div>
-
-              <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
-                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500">
-                  <Users className="h-4 w-4 text-slate-400" />
-                  {featuredEvent.registeredCount} / {featuredEvent.capacity}{' '}
-                  seats filled
-                </span>
-
-                <div className="flex flex-wrap gap-2.5">
-                  <Link to={`/events/${featuredEvent.id}`}>
-                    <Button size="sm" variant="outline">
-                      <Eye className="h-3.5 w-3.5" />
-                      View Details
-                    </Button>
-                  </Link>
-                  <Button
-                    size="sm"
-                    variant={featuredRegistered ? 'dangerOutline' : 'primary'}
-                    disabled={featuredFull}
-                    onClick={() => handleRegisterToggle(featuredEvent)}
-                  >
-                    {featuredRegistered
-                      ? 'Cancel Registration'
-                      : featuredFull
-                        ? 'Event Full'
-                        : 'Register Now'}
-                  </Button>
-                </div>
-              </div>
-            </div>
+      <section>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Wand2 className="h-5 w-5 text-indigo-600" />
+            <h2 className="text-lg font-semibold text-slate-900">
+              Recommended for You
+            </h2>
+            <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 ring-1 ring-indigo-100">
+              {recData.engine === 'llm' ? 'AI Ranked' : 'Smart Match'}
+            </span>
           </div>
-        </motion.section>
-      )}
 
-      {/* Upcoming Registered Events */}
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setInterestsModalOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              Update Interests
+            </button>
+            <button
+              type="button"
+              disabled={loadingRecs}
+              onClick={() => loadRecommendations(true)}
+              className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"
+              title="Refresh Recommendations"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${loadingRecs ? 'animate-spin' : ''}`}
+              />
+              Refresh
+            </button>
+          </div>
+        </div>
+
+        {loadingRecs && recData.recommendations?.length === 0 ? (
+          <div className="flex items-center justify-center rounded-2xl border border-slate-200 bg-white p-8 text-sm text-slate-500">
+            <Loader2 className="mr-2 h-4 w-4 animate-spin text-indigo-600" />
+            Personalizing event recommendations...
+          </div>
+        ) : !recData.recommendations || recData.recommendations.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500">
+            No additional upcoming events match right now — you are already registered for upcoming open events, or try updating your interests.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {recData.recommendations.map((rec) => {
+              const evt = rec.event;
+              return (
+                <div
+                  key={rec.eventId}
+                  className="flex flex-col justify-between rounded-2xl border border-indigo-100 bg-white p-5 shadow-xs transition hover:border-indigo-200 hover:shadow-sm"
+                >
+                  <div className="space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="inline-flex rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 ring-1 ring-indigo-100">
+                        {evt.category}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleToggleWishlist(rec.eventId)}
+                        aria-label={
+                          rec.isSaved ? 'Remove from wishlist' : 'Save event'
+                        }
+                        className={`rounded-lg p-1.5 transition ${
+                          rec.isSaved
+                            ? 'bg-rose-50 text-rose-600'
+                            : 'text-slate-400 hover:bg-slate-100 hover:text-rose-500'
+                        }`}
+                      >
+                        <Heart
+                          className={`h-4 w-4 ${rec.isSaved ? 'fill-rose-500' : ''}`}
+                        />
+                      </button>
+                    </div>
+
+                    <h3 className="text-base font-bold text-slate-900">
+                      {evt.title}
+                    </h3>
+
+                    <div className="rounded-xl bg-indigo-50/60 px-3 py-2 text-xs text-indigo-900">
+                      <span className="font-semibold">Why recommended:</span>{' '}
+                      {rec.reason}
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 pt-1 text-xs text-slate-600">
+                      <span className="inline-flex items-center gap-1.5">
+                        <Calendar className="h-3.5 w-3.5 text-indigo-500" />
+                        {evt.date}
+                      </span>
+                      <span className="inline-flex items-center gap-1.5 truncate">
+                        <MapPin className="h-3.5 w-3.5 shrink-0 text-indigo-500" />
+                        <span className="truncate">{evt.venue}</span>
+                      </span>
+                      <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-500">
+                        <Clock className="h-3.5 w-3.5 text-amber-500" />
+                        Deadline: {evt.registrationDeadline || evt.date}
+                      </span>
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700">
+                        <Ticket className="h-3.5 w-3.5" />
+                        {evt.availableSeats} seat(s) left
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="mt-4 flex items-center gap-2 border-t border-slate-100 pt-3">
+                    <Link
+                      to={`/events/${evt.id}`}
+                      onClick={() =>
+                        trackRecommendationClick(evt.id).catch(() => {})
+                      }
+                      className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    >
+                      <Eye className="h-3.5 w-3.5" />
+                      Details
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        trackRecommendationClick(evt.id).catch(() => {});
+                        setRegisterModalEvent(evt);
+                      }}
+                      className="flex-1 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-3.5 py-2 text-xs font-semibold text-white shadow-2xs transition hover:from-indigo-700 hover:to-violet-700"
+                    >
+                      Register Now
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
       <section>
         <div className="mb-4 flex items-center justify-between gap-2">
-          <div>
+          <div className="flex items-center gap-2">
+            <QrCode className="h-5 w-5 text-indigo-600" />
             <h2 className="text-lg font-semibold text-slate-900">
-              Upcoming Registered Events
+              My Event Passes
             </h2>
-            <p className="text-xs text-slate-500">
-              Your active passes for upcoming campus events
-            </p>
           </div>
+          <Link
+            to="/student/passes"
+            className="text-sm font-semibold text-indigo-600 transition-colors hover:text-indigo-700 hover:underline"
+          >
+            Open All Passes ({passes.length})
+          </Link>
+        </div>
+
+        {passes.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500">
+            No active event passes yet. Passes become available automatically after an Admin approves your registration.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+            {passes.slice(0, 2).map((pass) => (
+              <DigitalEventPassCard
+                key={pass.id}
+                pass={pass}
+                compact
+                onOpenModal={setSelectedPass}
+              />
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section>
+        <div className="mb-4 flex items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold text-slate-900">
+            Featured Upcoming Events
+          </h2>
           <Link
             to="/student/registrations"
             className="text-sm font-semibold text-indigo-600 transition-colors hover:text-indigo-700 hover:underline"
           >
-            View All Registrations →
+            View My Registrations
           </Link>
         </div>
 
-        {upcomingRegisteredEvents.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
-            <ClipboardCheck className="mx-auto mb-3 h-9 w-9 text-slate-300" />
-            <h3 className="text-sm font-semibold text-slate-800">
-              No upcoming registered events yet
-            </h3>
-            <p className="mt-1 text-xs text-slate-500">
-              Browse campus events and register to see your upcoming passes
-              here.
-            </p>
-            <Link to="/events" className="mt-4 inline-block">
-              <Button size="sm" variant="primary">
-                Browse Events
-              </Button>
-            </Link>
+        {loading ? (
+          <div className="flex items-center justify-center rounded-2xl border border-slate-200 bg-white p-12 text-slate-500">
+            <Loader2 className="mr-2 h-5 w-5 animate-spin text-indigo-600" />
+            Loading dashboard...
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-            {upcomingRegisteredEvents.slice(0, 2).map((event, idx) => (
-              <EventCard
-                key={event.id}
-                index={idx}
-                event={event}
-                isRegistered
-                onRegisterToggle={handleRegisterToggle}
-              />
-            ))}
+            {events.slice(0, 4).map((event) => {
+              const activeReg = registrationsByEventId.get(event.id);
+              return (
+                <EventCard
+                  key={event.id}
+                  event={event}
+                  isRegistered={Boolean(activeReg)}
+                  registrationStatus={activeReg?.status}
+                  onRegisterClick={(evt) => setRegisterModalEvent(evt)}
+                  onCancelClick={handleCancel}
+                />
+              );
+            })}
           </div>
         )}
       </section>
 
-      {/* Recently Added Events */}
-      <section>
-        <div className="mb-4 flex items-center justify-between gap-2">
-          <div>
-            <h2 className="text-lg font-semibold text-slate-900">
-              Recently Added Events
-            </h2>
-            <p className="text-xs text-slate-500">
-              Newest workshops, hackathons, and campus showcases
-            </p>
-          </div>
-          <Link
-            to="/events"
-            className="text-sm font-semibold text-indigo-600 transition-colors hover:text-indigo-700 hover:underline"
-          >
-            Browse All →
-          </Link>
-        </div>
-
-        {recentlyAddedEvents.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center">
-            <CalendarDays className="mx-auto mb-3 h-10 w-10 text-slate-300" />
-            <h3 className="text-base font-semibold text-slate-800">
-              No events available right now
-            </h3>
-            <p className="mt-1 text-sm text-slate-500">
-              Check back soon for newly published college events.
-            </p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-            {recentlyAddedEvents.map((event, idx) => (
-              <EventCard
-                key={event.id}
-                index={idx}
-                event={event}
-                isRegistered={registeredEventIds.has(event.id)}
-                onRegisterToggle={handleRegisterToggle}
-              />
-            ))}
-          </div>
-        )}
-      </section>
-
-      {/* Analytics + Recent Activity */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs lg:col-span-2">
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-base font-semibold text-slate-900">
-                Seat Availability by Category
-              </h2>
-              <p className="text-xs text-slate-500">
-                Compare filled vs open seats across campus event categories
-              </p>
-            </div>
-          </div>
-
-          {categoryStats.length === 0 ? (
-            <div className="flex h-64 items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/70 text-xs text-slate-500">
-              No event data available yet.
-            </div>
-          ) : (
-            <div className="h-64 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={categoryStats} barGap={6}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                  <XAxis
-                    dataKey="category"
-                    tick={{ fontSize: 12, fill: '#64748b' }}
-                    axisLine={false}
-                    tickLine={false}
-                  />
-                  <YAxis
-                    tick={{ fontSize: 12, fill: '#64748b' }}
-                    axisLine={false}
-                    tickLine={false}
-                  />
-                  <Tooltip
-                    contentStyle={{
-                      borderRadius: '12px',
-                      border: '1px solid #e2e8f0',
-                      boxShadow: '0 10px 25px -5px rgba(15, 23, 42, 0.08)',
-                      fontSize: '12px',
-                    }}
-                  />
-                  <Bar
-                    dataKey="Filled"
-                    fill="#4f46e5"
-                    radius={[6, 6, 0, 0]}
-                    maxBarSize={36}
-                  />
-                  <Bar
-                    dataKey="Available"
-                    fill="#ddd6fe"
-                    radius={[6, 6, 0, 0]}
-                    maxBarSize={36}
-                  />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          )}
-        </section>
-
-        <RecentActivity activities={activities} />
-      </div>
-
-      <ConfirmDialog
-        isOpen={Boolean(cancelTarget)}
-        onClose={() => setCancelTarget(null)}
-        onConfirm={handleConfirmCancel}
-        title="Cancel Registration?"
-        message={`Are you sure you want to cancel your registration for "${cancelTarget?.title}"? Your seat will be released immediately.`}
-        confirmLabel="Yes, Cancel Pass"
-        cancelLabel="Keep Pass"
+      <RegistrationModal
+        isOpen={Boolean(registerModalEvent)}
+        event={registerModalEvent}
+        user={user}
+        onClose={() => setRegisterModalEvent(null)}
+        onSuccess={async (registration) => {
+          await refreshData();
+          setToast({
+            type: 'success',
+            title: 'Registration Confirmed',
+            message: `ID ${registration.id} submitted (${registration.participantCount} participant${registration.participantCount > 1 ? 's' : ''}).`,
+          });
+        }}
       />
+
+      <EventPassModal
+        pass={selectedPass}
+        onClose={() => setSelectedPass(null)}
+      />
+
+      <StudentInterestsModal
+        key={user?.email || 'student-interests'}
+        isOpen={interestsModalOpen}
+        user={user}
+        onClose={() => setInterestsModalOpen(false)}
+        onSave={handleSaveInterests}
+      />
+
+      <Toast toast={toast} onDismiss={() => setToast(null)} />
     </div>
   );
 }
