@@ -8,6 +8,7 @@ import {
   User,
   Users,
 } from 'lucide-react';
+import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import EventMediaBanner from './EventMediaBanner';
 
@@ -35,6 +36,9 @@ export default function EventCard({
   onDelete,
   showCapacityBar = true,
 }) {
+  const cardRef = useRef(null);
+  const [tilt, setTilt] = useState({ rotateX: 0, rotateY: 0, active: false });
+
   const categoryBadge =
     CATEGORY_STYLES[event.category] ||
     'bg-slate-100 text-slate-700 ring-1 ring-slate-200';
@@ -54,8 +58,47 @@ export default function EventCard({
   const insufficientForType =
     !isRegistered && availableSeats < minRequiredForRegister;
 
+  function canTilt() {
+    if (typeof window === 'undefined' || !window.matchMedia) return false;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      return false;
+    }
+    if (window.matchMedia('(hover: none)').matches) {
+      return false;
+    }
+    return true;
+  }
+
+  function handleMouseMove(e) {
+    if (!canTilt() || !cardRef.current) return;
+    const rect = cardRef.current.getBoundingClientRect();
+    const x = (e.clientX - rect.left) / rect.width;
+    const y = (e.clientY - rect.top) / rect.height;
+    const rotateY = (x - 0.5) * 7;
+    const rotateX = (0.5 - y) * 6;
+    setTilt({ rotateX, rotateY, active: true });
+  }
+
+  function handleMouseLeave() {
+    setTilt({ rotateX: 0, rotateY: 0, active: false });
+  }
+
   return (
-    <article className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-200 hover:shadow-md">
+    <article
+      ref={cardRef}
+      onMouseMove={handleMouseMove}
+      onMouseLeave={handleMouseLeave}
+      style={{
+        transform: tilt.active
+          ? `perspective(1000px) rotateX(${tilt.rotateX.toFixed(2)}deg) rotateY(${tilt.rotateY.toFixed(2)}deg) translateY(-4px)`
+          : 'perspective(1000px) rotateX(0deg) rotateY(0deg) translateY(0px)',
+        transition: tilt.active
+          ? 'transform 120ms ease-out, box-shadow 200ms ease, border-color 200ms ease'
+          : 'transform 260ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 200ms ease, border-color 200ms ease',
+        willChange: 'transform',
+      }}
+      className="group relative flex flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xs hover:border-indigo-200 hover:shadow-xl"
+    >
       <Link to={`/events/${event.id}`} className="relative block overflow-hidden">
         <EventMediaBanner
           image={event.image}
@@ -64,7 +107,7 @@ export default function EventCard({
           className="h-40 w-full"
           iconSize="h-10 w-10"
         />
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/55 via-transparent to-transparent" />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/60 via-transparent to-transparent" />
         <div className="absolute top-3 right-3 left-3 flex items-center justify-between gap-2">
           <span
             className={`rounded-full px-2.5 py-0.5 text-xs font-semibold shadow-xs ${categoryBadge}`}

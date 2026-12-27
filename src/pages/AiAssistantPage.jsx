@@ -8,10 +8,34 @@ import {
   Sparkles,
   User,
 } from 'lucide-react';
-import { useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import {
+  SceneErrorBoundary,
+  useSceneCapabilities,
+} from '../components/three/SceneBoundary';
 import { useAuth } from '../context/AuthContext';
 import { askAiAssistant } from '../services/eventService';
+
+const AiOrbScene = lazy(() => import('../components/three/AiOrbScene'));
+
+const ORB_STATUS_META = {
+  idle: {
+    label: 'Idle • Ready',
+    pill: 'bg-indigo-50 text-indigo-700 ring-indigo-200',
+    dot: 'bg-indigo-500',
+  },
+  processing: {
+    label: 'Processing • Querying DB',
+    pill: 'bg-sky-50 text-sky-700 ring-sky-200',
+    dot: 'bg-sky-500 animate-ping',
+  },
+  responding: {
+    label: 'Responding • Grounded Answer',
+    pill: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
+    dot: 'bg-emerald-500',
+  },
+};
 
 const STUDENT_PROMPTS = [
   'What upcoming technical or team events are available?',
@@ -48,7 +72,18 @@ export default function AiAssistantPage() {
   ]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
+  const [responding, setResponding] = useState(false);
   const [quota, setQuota] = useState(null);
+  const { canRender3D } = useSceneCapabilities();
+
+  useEffect(() => {
+    if (!responding) return undefined;
+    const timer = setTimeout(() => setResponding(false), 1800);
+    return () => clearTimeout(timer);
+  }, [responding]);
+
+  const orbState = loading ? 'processing' : responding ? 'responding' : 'idle';
+  const orbMeta = ORB_STATUS_META[orbState];
 
   async function sendQuery(text) {
     const clean = String(text || '').trim();
@@ -61,6 +96,7 @@ export default function AiAssistantPage() {
     };
     setMessages((prev) => [...prev, userMsg]);
     setInput('');
+    setResponding(false);
     setLoading(true);
 
     try {
@@ -80,6 +116,7 @@ export default function AiAssistantPage() {
           engine: res?.engine || '',
         },
       ]);
+      setResponding(true);
     } catch (err) {
       setMessages((prev) => [
         ...prev,
@@ -98,22 +135,72 @@ export default function AiAssistantPage() {
 
   return (
     <div className="animate-page-enter space-y-6">
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div>
-          <div className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 ring-1 ring-indigo-100">
-            <Sparkles className="h-3.5 w-3.5" />
-            Role-Scoped Campus AI
+      <div className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs sm:flex-row sm:items-center">
+        <div className="flex items-center gap-4">
+          <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-2xl border border-indigo-100 bg-gradient-to-br from-indigo-50 via-white to-violet-50 shadow-inner sm:h-24 sm:w-24">
+            {canRender3D ? (
+              <SceneErrorBoundary
+                fallback={
+                  <div className="flex h-full w-full items-center justify-center">
+                    <div
+                      className={`h-11 w-11 rounded-full bg-gradient-to-br from-indigo-600 to-violet-600 shadow-md ${
+                        orbState === 'processing' ? 'animate-pulse' : ''
+                      }`}
+                    />
+                  </div>
+                }
+              >
+                <Suspense
+                  fallback={
+                    <div className="flex h-full w-full items-center justify-center">
+                      <Bot className="h-8 w-8 text-indigo-600" />
+                    </div>
+                  }
+                >
+                  <AiOrbScene state={orbState} />
+                </Suspense>
+              </SceneErrorBoundary>
+            ) : (
+              <div className="flex h-full w-full items-center justify-center">
+                <div
+                  className={`flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br text-white shadow-md transition-transform ${
+                    orbState === 'processing'
+                      ? 'scale-105 from-violet-600 to-sky-500 animate-pulse'
+                      : orbState === 'responding'
+                        ? 'scale-105 from-emerald-500 to-indigo-600'
+                        : 'from-indigo-600 to-violet-600'
+                  }`}
+                >
+                  <Bot className="h-6 w-6" />
+                </div>
+              </div>
+            )}
           </div>
-          <h1 className="mt-1.5 text-2xl font-bold tracking-tight text-slate-900">
-            Eventify Assistant
-          </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Grounded directly in live MongoDB records for your {user?.role} account. Sensitive actions require explicit confirmation.
-          </p>
+
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 ring-1 ring-indigo-100">
+                <Sparkles className="h-3.5 w-3.5" />
+                Role-Scoped Campus AI
+              </div>
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ${orbMeta.pill}`}
+              >
+                <span className={`h-2 w-2 rounded-full ${orbMeta.dot}`} />
+                {orbMeta.label}
+              </span>
+            </div>
+            <h1 className="mt-1.5 text-2xl font-bold tracking-tight text-slate-900">
+              Eventify Assistant
+            </h1>
+            <p className="mt-1 text-sm text-slate-600">
+              Grounded directly in live MongoDB records for your {user?.role} account. Sensitive actions require explicit confirmation.
+            </p>
+          </div>
         </div>
 
         {quota && (
-          <div className="inline-flex items-center gap-2 self-start rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-xs">
+          <div className="inline-flex shrink-0 items-center gap-2 self-start rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-700 sm:self-center">
             <ShieldCheck className="h-4 w-4 text-emerald-600" />
             Daily AI Quota: {quota.remaining} / {quota.limit} left
           </div>

@@ -43,8 +43,15 @@ export default function LoginPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const initialToken = searchParams.get('resetToken') || '';
+  const initialModeParam = searchParams.get('mode');
 
-  const [mode, setMode] = useState(initialToken ? 'reset' : 'login');
+  const [mode, setMode] = useState(
+    initialToken
+      ? 'reset'
+      : initialModeParam === 'register'
+        ? 'register'
+        : 'login'
+  );
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');

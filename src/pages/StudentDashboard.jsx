@@ -1,5 +1,6 @@
 import {
   AlertTriangle,
+  Award,
   Building2,
   Calendar,
   CalendarDays,
@@ -16,11 +17,14 @@ import {
   SlidersHorizontal,
   Sparkles,
   Ticket,
+  Trophy,
   Wand2,
   X,
 } from 'lucide-react';
+import { motion, useReducedMotion } from 'motion/react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import AnimatedBadgeEmblem from '../components/AnimatedBadgeEmblem';
 import DigitalEventPassCard from '../components/DigitalEventPassCard';
 import EventCard from '../components/EventCard';
 import EventPassModal from '../components/EventPassModal';
@@ -34,6 +38,7 @@ import {
   cancelStudentRegistration,
   getAllEvents,
   getAvailableSeats,
+  getMyBadgesOverview,
   getMyPasses,
   getMyRecommendations,
   getMyRegistrations,
@@ -43,9 +48,15 @@ import {
 
 export default function StudentDashboard() {
   const { user, updateProfile, refreshProfile } = useAuth();
+  const shouldReduceMotion = useReducedMotion();
   const [events, setEvents] = useState([]);
   const [registrations, setRegistrations] = useState([]);
   const [passes, setPasses] = useState([]);
+  const [badgesOverview, setBadgesOverview] = useState({
+    earned: [],
+    locked: [],
+    metrics: {},
+  });
   const [recData, setRecData] = useState({
     engine: 'rule_based',
     recommendations: [],
@@ -89,15 +100,23 @@ export default function StudentDashboard() {
   const refreshData = useCallback(async () => {
     try {
       setLoadError('');
-      const [eventsList, myRegs, myPasses] = await Promise.all([
+      const [eventsList, myRegs, myPasses, myBadges] = await Promise.all([
         getAllEvents(),
         getMyRegistrations(false),
         getMyPasses().catch(() => []),
+        getMyBadgesOverview().catch(() => null),
         refreshProfile().catch(() => null),
       ]);
       setEvents(eventsList);
       setRegistrations(myRegs);
       setPasses(Array.isArray(myPasses) ? myPasses : []);
+      if (myBadges) {
+        setBadgesOverview({
+          earned: Array.isArray(myBadges.earned) ? myBadges.earned : [],
+          locked: Array.isArray(myBadges.locked) ? myBadges.locked : [],
+          metrics: myBadges.metrics || {},
+        });
+      }
       loadRecommendations(false);
     } catch (err) {
       setLoadError(err.message || 'Unable to load dashboard data.');
@@ -246,33 +265,52 @@ export default function StudentDashboard() {
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            Welcome back, {user.name}
-          </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            {user.department} {user.year ? `• ${user.year}` : ''} — Explore and
-            register for upcoming college events.
-          </p>
-        </div>
+      <motion.div
+        initial={shouldReduceMotion ? false : { opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.3 }}
+        className="relative overflow-hidden rounded-2xl border border-indigo-100/90 bg-gradient-to-br from-white via-indigo-50/40 to-violet-50/50 p-5 shadow-xs sm:p-6"
+      >
+        <div
+          aria-hidden="true"
+          className="animate-float-subtle pointer-events-none absolute -top-10 right-16 hidden h-28 w-28 rounded-full bg-indigo-200/35 blur-2xl sm:block"
+        />
+        <div
+          aria-hidden="true"
+          className="animate-float-subtle pointer-events-none absolute -bottom-12 right-44 hidden h-24 w-24 rounded-full bg-violet-200/35 blur-2xl sm:block"
+        />
+        <div className="relative flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div>
+            <div className="mb-1.5 inline-flex items-center gap-1.5 rounded-full border border-indigo-200/70 bg-white/80 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 backdrop-blur-xs">
+              <Sparkles className="h-3 w-3 text-indigo-600" />
+              Student Campus Hub
+            </div>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+              Welcome back, {user.name}
+            </h1>
+            <p className="mt-1 text-sm text-slate-600">
+              {user.department} {user.year ? `• ${user.year}` : ''} — Explore and
+              register for upcoming college events.
+            </p>
+          </div>
 
-        <div className="flex flex-wrap gap-2.5">
-          <Link
-            to="/assistant"
-            className="inline-flex items-center gap-2 self-start rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-sm font-semibold text-indigo-700 shadow-xs transition-all duration-200 hover:bg-indigo-100"
-          >
-            Ask Eventify Assistant
-          </Link>
-          <Link
-            to="/events"
-            className="inline-flex items-center gap-2 self-start rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition-all duration-200 hover:bg-indigo-700"
-          >
-            <Sparkles className="h-4 w-4" />
-            Browse All Events
-          </Link>
+          <div className="flex flex-wrap gap-2.5">
+            <Link
+              to="/assistant"
+              className="inline-flex items-center gap-2 self-start rounded-xl border border-indigo-200 bg-white/90 px-4 py-2.5 text-sm font-semibold text-indigo-700 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:bg-indigo-50"
+            >
+              Ask Eventify Assistant
+            </Link>
+            <Link
+              to="/events"
+              className="inline-flex items-center gap-2 self-start rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:bg-indigo-700"
+            >
+              <Sparkles className="h-4 w-4" />
+              Browse All Events
+            </Link>
+          </div>
         </div>
-      </div>
+      </motion.div>
 
       {loadError && (
         <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
@@ -432,6 +470,102 @@ export default function StudentDashboard() {
           </p>
         </Link>
       </section>
+
+      {/* Achievement Milestones — 3D animated badge emblems */}
+      <motion.section
+        initial={shouldReduceMotion ? false : { opacity: 0, y: 12 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={{ once: true, amount: 0.15 }}
+        transition={{ duration: 0.3 }}
+        className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs"
+      >
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
+              <Trophy className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="text-base font-semibold text-slate-900">
+                Achievement Milestones
+              </h2>
+              <p className="text-xs text-slate-500">
+                {badgesOverview.earned.length} unlocked •{' '}
+                {badgesOverview.locked.length} upcoming milestones
+                {badgesOverview.metrics?.points
+                  ? ` • ${badgesOverview.metrics.points} pts`
+                  : ''}
+              </p>
+            </div>
+          </div>
+          <Link
+            to="/student/badges"
+            className="text-xs font-semibold text-indigo-600 hover:underline"
+          >
+            View All Badges →
+          </Link>
+        </div>
+
+        {badgesOverview.earned.length === 0 &&
+        badgesOverview.locked.length === 0 ? (
+          <div className="flex items-center justify-between rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-4 py-4">
+            <div className="flex items-center gap-3">
+              <Award className="h-5 w-5 text-indigo-500" />
+              <p className="text-xs text-slate-600">
+                Attend events and volunteer to unlock tactile 3D achievement
+                badges on your campus profile.
+              </p>
+            </div>
+            <Link
+              to="/student/badges"
+              className="shrink-0 text-xs font-semibold text-indigo-600 hover:underline"
+            >
+              Explore Badges
+            </Link>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              ...badgesOverview.earned.map((b) => ({ ...b, unlocked: true })),
+              ...badgesOverview.locked.map((b) => ({ ...b, unlocked: false })),
+            ]
+              .slice(0, 4)
+              .map((badge, idx) => (
+                <motion.div
+                  key={badge.id || badge._id || badge.slug || idx}
+                  initial={shouldReduceMotion ? false : { opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{
+                    duration: 0.25,
+                    delay: shouldReduceMotion ? 0 : idx * 0.05,
+                  }}
+                  className={`group flex items-center gap-3 rounded-xl border p-3.5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-sm ${
+                    badge.unlocked
+                      ? 'border-indigo-200/80 bg-gradient-to-br from-white to-indigo-50/40'
+                      : 'border-slate-200/80 bg-slate-50/70'
+                  }`}
+                >
+                  <AnimatedBadgeEmblem
+                    category={badge.category}
+                    unlocked={badge.unlocked}
+                    size="sm"
+                  />
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-bold text-slate-900">
+                      {badge.name}
+                    </p>
+                    <p className="truncate text-[11px] text-slate-500">
+                      {badge.unlocked
+                        ? badge.reason || 'Unlocked milestone'
+                        : badge.criteriaType && badge.criteriaType !== 'manual'
+                          ? `${Math.min(badge.currentProgress || 0, badge.threshold || 1)}/${badge.threshold || 1} progress`
+                          : badge.requirementText || 'Admin awarded'}
+                    </p>
+                  </div>
+                </motion.div>
+              ))}
+          </div>
+        )}
+      </motion.section>
 
       <section>
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">

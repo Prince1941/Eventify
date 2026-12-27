@@ -47,7 +47,7 @@ export default function EventMediaBanner({
           src={image}
           alt={title || 'Event banner'}
           onError={() => setHasError(true)}
-          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+          className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
         />
       </div>
     );

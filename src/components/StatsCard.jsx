@@ -1,3 +1,5 @@
+import AnimatedCounter from './AnimatedCounter';
+
 const VARIANT_STYLES = {
   indigo: {
     iconBg: 'bg-indigo-50 text-indigo-600 ring-1 ring-indigo-100',
@@ -28,22 +30,28 @@ export default function StatsCard({
   icon: Icon,
   variant = 'indigo',
   badge,
+  depthAccent = true,
 }) {
   const styles = VARIANT_STYLES[variant] || VARIANT_STYLES.indigo;
 
   return (
-    <div className="group rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md">
-      <div className="flex items-start justify-between gap-3">
+    <div
+      className={`group relative overflow-hidden rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs transition-all duration-200 hover:-translate-y-1 hover:border-indigo-200/80 hover:shadow-lg ${
+        depthAccent ? 'hover:ring-1 hover:ring-indigo-100/80' : ''
+      }`}
+    >
+      <div className="pointer-events-none absolute -top-10 -right-10 h-24 w-24 rounded-full bg-indigo-500/[0.04] opacity-0 blur-xl transition-opacity duration-300 group-hover:opacity-100" />
+      <div className="relative flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-sm font-medium text-slate-500">{title}</p>
           <p className={`mt-2 text-3xl font-bold tracking-tight ${styles.valueText}`}>
-            {value}
+            <AnimatedCounter value={value} />
           </p>
         </div>
 
         {Icon && (
           <div
-            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-transform duration-200 group-hover:scale-105 ${styles.iconBg}`}
+            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-transform duration-200 group-hover:scale-105 group-hover:-rotate-2 ${styles.iconBg}`}
           >
             <Icon className="h-5 w-5" />
           </div>

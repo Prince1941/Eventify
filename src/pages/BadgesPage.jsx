@@ -9,7 +9,9 @@ import {
   Trophy,
   X,
 } from 'lucide-react';
+import { motion, useReducedMotion } from 'motion/react';
 import { useCallback, useEffect, useState } from 'react';
+import AnimatedBadgeEmblem from '../components/AnimatedBadgeEmblem';
 import Toast from '../components/Toast';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -23,6 +25,7 @@ import {
 export default function BadgesPage() {
   const { user } = useAuth();
   const isAdmin = user?.role === 'admin';
+  const shouldReduceMotion = useReducedMotion();
 
   const [studentData, setStudentData] = useState({
     earned: [],
@@ -234,15 +237,20 @@ export default function BadgesPage() {
               </div>
             ) : (
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {studentData.earned.map((b) => (
-                  <div
+                {studentData.earned.map((b, idx) => (
+                  <motion.div
                     key={b.id}
-                    className="rounded-2xl border border-emerald-200 bg-white p-5 shadow-xs"
+                    initial={
+                      shouldReduceMotion
+                        ? { opacity: 1, y: 0 }
+                        : { opacity: 0, y: 12 }
+                    }
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.3, delay: idx * 0.05 }}
+                    className="group rounded-2xl border border-emerald-200 bg-white p-5 shadow-xs transition duration-200 hover:-translate-y-1 hover:shadow-md"
                   >
                     <div className="flex items-start justify-between">
-                      <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
-                        <Award className="h-6 w-6" />
-                      </div>
+                      <AnimatedBadgeEmblem category={b.category} unlocked />
                       <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
                         <CheckCircle2 className="h-3 w-3" />
                         Unlocked
@@ -258,7 +266,7 @@ export default function BadgesPage() {
                         ? new Date(b.awardedAt).toLocaleDateString()
                         : ''}
                     </p>
-                  </div>
+                  </motion.div>
                 ))}
               </div>
             )}
@@ -270,15 +278,23 @@ export default function BadgesPage() {
               Locked Badges ({studentData.locked.length})
             </h2>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {studentData.locked.map((b) => (
-                <div
+              {studentData.locked.map((b, idx) => (
+                <motion.div
                   key={b.id}
-                  className="rounded-2xl border border-slate-200 bg-slate-50/70 p-5"
+                  initial={
+                    shouldReduceMotion
+                      ? { opacity: 1, y: 0 }
+                      : { opacity: 0, y: 10 }
+                  }
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.28, delay: idx * 0.04 }}
+                  className="group rounded-2xl border border-slate-200 bg-slate-50/70 p-5 transition duration-200 hover:-translate-y-0.5 hover:bg-white hover:shadow-sm"
                 >
                   <div className="flex items-start justify-between">
-                    <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-200/70 text-slate-500">
-                      <Lock className="h-5 w-5" />
-                    </div>
+                    <AnimatedBadgeEmblem
+                      category={b.category}
+                      unlocked={false}
+                    />
                     <span className="rounded-full bg-slate-200 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600 capitalize">
                       {b.category}
                     </span>
@@ -293,7 +309,7 @@ export default function BadgesPage() {
                       ? ` (${Math.min(b.currentProgress || 0, b.threshold)}/${b.threshold})`
                       : ' (Admin Award)'}
                   </p>
-                </div>
+                </motion.div>
               ))}
             </div>
           </section>

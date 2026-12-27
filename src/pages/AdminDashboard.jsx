@@ -1,4 +1,5 @@
 import {
+  Activity,
   BellRing,
   Building2,
   CalendarDays,
@@ -12,7 +13,8 @@ import {
   Users,
   XCircle,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Area,
@@ -31,6 +33,10 @@ import {
 } from 'recharts';
 import AdminSectionNav from '../components/AdminSectionNav';
 import StatsCard from '../components/StatsCard';
+import {
+  SceneErrorBoundary,
+  useSceneCapabilities,
+} from '../components/three/SceneBoundary';
 import Toast from '../components/Toast';
 import { useAuth } from '../context/AuthContext';
 import { adminListCollegeSubmissions } from '../services/collegeService';
@@ -50,6 +56,10 @@ import {
 
 const DIST_COLORS = ['#4f46e5', '#7c3aed', '#2563eb', '#10b981', '#f59e0b'];
 
+const AdminCapacityScene = lazy(() =>
+  import('../components/three/AdminCapacityScene')
+);
+
 const TOOLTIP_STYLE = {
   borderRadius: '12px',
   border: '1px solid #e2e8f0',
@@ -59,6 +69,8 @@ const TOOLTIP_STYLE = {
 
 export default function AdminDashboard() {
   const { user } = useAuth();
+  const shouldReduceMotion = useReducedMotion();
+  const { canRender3D, isMobile } = useSceneCapabilities();
   const [events, setEvents] = useState([]);
   const [registrations, setRegistrations] = useState([]);
   const [recAnalytics, setRecAnalytics] = useState(null);
@@ -161,6 +173,22 @@ export default function AdminDashboard() {
       ),
     [activeRegistrations]
   );
+  const totalEventCapacity = useMemo(
+    () =>
+      events.reduce(
+        (sum, evt) => sum + Math.max(0, Number(evt.capacity) || 0),
+        0
+      ),
+    [events]
+  );
+  const capacityRatio = useMemo(
+    () =>
+      totalEventCapacity > 0
+        ? Math.min(1, totalParticipants / totalEventCapacity)
+        : 0,
+    [totalEventCapacity, totalParticipants]
+  );
+  const capacityPercent = Math.round(capacityRatio * 100);
   const totalTeams = teamRegistrations.length;
   const pendingRegistrations = registrations.filter(
     (r) => r.status === 'pending'
@@ -506,9 +534,132 @@ export default function AdminDashboard() {
         />
       </div>
 
+      {/* Interactive 3D Campus Capacity Pulse */}
+      <motion.section
+        initial={shouldReduceMotion ? false : { opacity: 0, y: 12 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={{ once: true, amount: 0.15 }}
+        transition={{ duration: 0.28 }}
+        className="grid grid-cols-1 items-center gap-6 rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-200/70 hover:shadow-md md:grid-cols-3"
+      >
+        <div className="relative flex h-44 items-center justify-center rounded-2xl border border-indigo-100/80 bg-gradient-to-br from-indigo-50/70 via-white to-violet-50/70">
+          {canRender3D && !isMobile ? (
+            <SceneErrorBoundary
+              fallback={
+                <div className="flex flex-col items-center justify-center text-center">
+                  <span className="text-3xl font-bold text-indigo-600">
+                    {capacityPercent}%
+                  </span>
+                  <span className="text-xs font-medium text-slate-500">
+                    Seat Utilization
+                  </span>
+                </div>
+              }
+            >
+              <Suspense
+                fallback={
+                  <div className="flex items-center gap-2 text-xs text-slate-500">
+                    <Loader2 className="h-4 w-4 animate-spin text-indigo-600" />
+                    Loading 3D ring…
+                  </div>
+                }
+              >
+                <AdminCapacityScene ratio={capacityRatio} />
+              </Suspense>
+            </SceneErrorBoundary>
+          ) : (
+            <div className="flex flex-col items-center justify-center text-center">
+              <div className="flex h-24 w-24 items-center justify-center rounded-full border-8 border-indigo-100 bg-white shadow-inner">
+                <span className="text-2xl font-bold text-indigo-600">
+                  {capacityPercent}%
+                </span>
+              </div>
+              <span className="mt-2 text-xs font-medium text-slate-500">
+                Seat Utilization
+              </span>
+            </div>
+          )}
+          {canRender3D && !isMobile && (
+            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+              <span className="text-xl font-bold tracking-tight text-slate-900">
+                {capacityPercent}%
+              </span>
+              <span className="text-[10px] font-semibold tracking-wider text-slate-500 uppercase">
+                Filled
+              </span>
+            </div>
+          )}
+        </div>
+
+        <div className="space-y-3 md:col-span-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
+                <Activity className="h-4 w-4" />
+              </span>
+              <div>
+                <h2 className="text-base font-semibold text-slate-900">
+                  Live Campus Capacity Pulse
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Real-time seat occupancy across {events.length} active campus
+                  events
+                </p>
+              </div>
+            </div>
+            <Link
+              to="/admin/analytics"
+              className="text-xs font-semibold text-indigo-600 hover:underline"
+            >
+              Open Full Analytics →
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-3 gap-3">
+            <div className="rounded-xl border border-slate-100 bg-slate-50/80 p-3">
+              <p className="text-[11px] font-medium text-slate-500">
+                Active Seats Filled
+              </p>
+              <p className="mt-0.5 text-lg font-bold text-slate-900">
+                {totalParticipants}
+              </p>
+            </div>
+            <div className="rounded-xl border border-slate-100 bg-slate-50/80 p-3">
+              <p className="text-[11px] font-medium text-slate-500">
+                Total Event Capacity
+              </p>
+              <p className="mt-0.5 text-lg font-bold text-slate-900">
+                {totalEventCapacity}
+              </p>
+            </div>
+            <div className="rounded-xl border border-slate-100 bg-slate-50/80 p-3">
+              <p className="text-[11px] font-medium text-slate-500">
+                Remaining Seats
+              </p>
+              <p className="mt-0.5 text-lg font-bold text-emerald-600">
+                {Math.max(0, totalEventCapacity - totalParticipants)}
+              </p>
+            </div>
+          </div>
+
+          <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 transition-all duration-500"
+              style={{ width: `${capacityPercent}%` }}
+            />
+          </div>
+        </div>
+      </motion.section>
+
       {/* Analytics Row 1: Individual vs Team & Registration Trends */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <section className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs">
+        <motion.section
+          initial={shouldReduceMotion ? false : { opacity: 0, y: 12 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.15 }}
+          transition={{ duration: 0.28 }}
+          className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-200/70 hover:shadow-md"
+        >
           <h2 className="text-base font-semibold text-slate-900">
             Individual vs Team Split
           </h2>
@@ -533,6 +684,8 @@ export default function AdminDashboard() {
                     innerRadius={45}
                     outerRadius={75}
                     paddingAngle={4}
+                    isAnimationActive={!shouldReduceMotion}
+                    animationDuration={650}
                   >
                     {typeDistribution.map((entry, idx) => (
                       <Cell
@@ -547,9 +700,15 @@ export default function AdminDashboard() {
               </ResponsiveContainer>
             </div>
           )}
-        </section>
+        </motion.section>
 
-        <section className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs lg:col-span-2">
+        <motion.section
+          initial={shouldReduceMotion ? false : { opacity: 0, y: 12 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.15 }}
+          transition={{ duration: 0.28, delay: shouldReduceMotion ? 0 : 0.05 }}
+          className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-200/70 hover:shadow-md lg:col-span-2"
+        >
           <h2 className="text-base font-semibold text-slate-900">
             Registration Trends
           </h2>
@@ -577,6 +736,8 @@ export default function AdminDashboard() {
                     stroke="#4f46e5"
                     fill="#e0e7ff"
                     strokeWidth={2}
+                    isAnimationActive={!shouldReduceMotion}
+                    animationDuration={650}
                   />
                   <Area
                     type="monotone"
@@ -585,17 +746,25 @@ export default function AdminDashboard() {
                     stroke="#7c3aed"
                     fill="#ede9fe"
                     strokeWidth={2}
+                    isAnimationActive={!shouldReduceMotion}
+                    animationDuration={650}
                   />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
           )}
-        </section>
+        </motion.section>
       </div>
 
       {/* Analytics Row 2: Department-wise & Year-wise Participant Distribution */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <section className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs">
+        <motion.section
+          initial={shouldReduceMotion ? false : { opacity: 0, y: 12 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.15 }}
+          transition={{ duration: 0.28 }}
+          className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-200/70 hover:shadow-md"
+        >
           <h2 className="text-base font-semibold text-slate-900">
             Department-wise Participant Distribution
           </h2>
@@ -621,14 +790,22 @@ export default function AdminDashboard() {
                     fill="#4f46e5"
                     radius={[6, 6, 0, 0]}
                     maxBarSize={36}
+                    isAnimationActive={!shouldReduceMotion}
+                    animationDuration={650}
                   />
                 </BarChart>
               </ResponsiveContainer>
             </div>
           )}
-        </section>
+        </motion.section>
 
-        <section className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs">
+        <motion.section
+          initial={shouldReduceMotion ? false : { opacity: 0, y: 12 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.15 }}
+          transition={{ duration: 0.28, delay: shouldReduceMotion ? 0 : 0.05 }}
+          className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-200/70 hover:shadow-md"
+        >
           <h2 className="text-base font-semibold text-slate-900">
             Year-wise Participant Distribution
           </h2>
@@ -654,16 +831,24 @@ export default function AdminDashboard() {
                     fill="#7c3aed"
                     radius={[6, 6, 0, 0]}
                     maxBarSize={36}
+                    isAnimationActive={!shouldReduceMotion}
+                    animationDuration={650}
                   />
                 </BarChart>
               </ResponsiveContainer>
             </div>
           )}
-        </section>
+        </motion.section>
       </div>
 
       {/* Analytics Row 3: Event-wise Registration Distribution */}
-      <section className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs">
+      <motion.section
+        initial={shouldReduceMotion ? false : { opacity: 0, y: 12 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={{ once: true, amount: 0.15 }}
+        transition={{ duration: 0.28 }}
+        className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-200/70 hover:shadow-md"
+      >
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-semibold text-slate-900">
@@ -694,17 +879,21 @@ export default function AdminDashboard() {
                 fill="#4f46e5"
                 radius={[6, 6, 0, 0]}
                 maxBarSize={36}
+                isAnimationActive={!shouldReduceMotion}
+                animationDuration={650}
               />
               <Bar
                 dataKey="Registrations"
                 fill="#10b981"
                 radius={[6, 6, 0, 0]}
                 maxBarSize={36}
+                isAnimationActive={!shouldReduceMotion}
+                animationDuration={650}
               />
             </BarChart>
           </ResponsiveContainer>
         </div>
-      </section>
+      </motion.section>
 
       {/* Popular Categories & Recommendation Engagement Analytics (privacy-preserving) */}
       {recAnalytics && (
