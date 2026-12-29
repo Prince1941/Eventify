@@ -1,5 +1,8 @@
 import cors from 'cors';
 import express from 'express';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { getEnv } from './config/env.js';
 import { errorHandler, notFoundHandler } from './middleware/errorMiddleware.js';
 import {
@@ -24,7 +27,10 @@ import { sendSuccess } from './utils/apiResponse.js';
 
 export function createApp() {
   const app = express();
-  const { clientOrigin } = getEnv();
+  const { clientOrigin, nodeEnv, serveClientDist } = getEnv();
+  const __dirname = path.dirname(fileURLToPath(import.meta.url));
+  const clientDistDir = path.resolve(__dirname, '../../dist');
+  const clientIndexHtml = path.join(clientDistDir, 'index.html');
 
   const allowedOrigins = clientOrigin
     .split(',')
@@ -98,6 +104,25 @@ export function createApp() {
   app.use('/api/recommendations', recommendationLimiter, recommendationRoutes);
   app.use('/api/team-matching', teamMatchingRoutes);
   app.use('/api/team-requests', teamRequestRoutes);
+
+  // Preserve JSON 404 responses for unknown /api routes even when SPA fallback is active
+  app.use('/api', notFoundHandler);
+
+  if (
+    (serveClientDist || nodeEnv === 'production') &&
+    fs.existsSync(clientIndexHtml)
+  ) {
+    app.use(express.static(clientDistDir));
+    app.use((req, res, next) => {
+      if (
+        (req.method === 'GET' || req.method === 'HEAD') &&
+        !req.path.startsWith('/api')
+      ) {
+        return res.sendFile(clientIndexHtml);
+      }
+      return next();
+    });
+  }
 
   app.use(notFoundHandler);
   app.use(errorHandler);

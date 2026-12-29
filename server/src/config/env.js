@@ -26,6 +26,7 @@ export function getEnv() {
   return {
     nodeEnv: process.env.NODE_ENV || 'development',
     port: Number(process.env.PORT) || 5001,
+    serveClientDist: process.env.SERVE_CLIENT_DIST === 'true',
     mongoUri,
     jwtSecret,
     jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',
