@@ -212,15 +212,19 @@ export default function SmartCollegeSelector({ value = {}, onChange }) {
   const uid = useId();
   const [states, setStates] = useState([]);
   const [statesLoading, setStatesLoading] = useState(true);
+  const [statesError, setStatesError] = useState('');
   const [cities, setCities] = useState([]);
   const [citiesLoading, setCitiesLoading] = useState(false);
+  const [citiesError, setCitiesError] = useState('');
 
   const [collegeQuery, setCollegeQuery] = useState(value.collegeName || '');
   const [suggestions, setSuggestions] = useState([]);
   const [searchingColleges, setSearchingColleges] = useState(false);
+  const [collegesError, setCollegesError] = useState('');
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [activeIdx, setActiveIdx] = useState(0);
   const [hasSearched, setHasSearched] = useState(false);
+  const [directoryRetryTick, setDirectoryRetryTick] = useState(0);
 
   const [customCollegeInput, setCustomCollegeInput] = useState(
     value.customCollegeName || ''
@@ -240,6 +244,7 @@ export default function SmartCollegeSelector({ value = {}, onChange }) {
   useEffect(() => {
     let mounted = true;
     setStatesLoading(true);
+    setStatesError('');
     getIndianStates()
       .then((rows) => {
         if (mounted) {
@@ -251,30 +256,43 @@ export default function SmartCollegeSelector({ value = {}, onChange }) {
           );
         }
       })
-      .catch(() => {})
+      .catch((err) => {
+        if (mounted) {
+          setStatesError(
+            err?.message || 'Unable to load Indian states list. Please retry.'
+          );
+        }
+      })
       .finally(() => {
         if (mounted) setStatesLoading(false);
       });
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [directoryRetryTick]);
 
   useEffect(() => {
     if (!selectedState) {
       setCities([]);
+      setCitiesError('');
       return undefined;
     }
     let mounted = true;
     setCitiesLoading(true);
+    setCitiesError('');
     getCitiesByState(selectedState)
       .then((list) => {
         if (mounted) {
           setCities(list.map((name) => ({ name })));
         }
       })
-      .catch(() => {
-        if (mounted) setCities([]);
+      .catch((err) => {
+        if (mounted) {
+          setCities([]);
+          setCitiesError(
+            err?.message || `Unable to load cities for ${selectedState}.`
+          );
+        }
       })
       .finally(() => {
         if (mounted) setCitiesLoading(false);
@@ -282,7 +300,7 @@ export default function SmartCollegeSelector({ value = {}, onChange }) {
     return () => {
       mounted = false;
     };
-  }, [selectedState]);
+  }, [selectedState, directoryRetryTick]);
 
   useEffect(() => {
     function handleOutside(e) {
@@ -319,6 +337,7 @@ export default function SmartCollegeSelector({ value = {}, onChange }) {
 
     let cancelled = false;
     setSearchingColleges(true);
+    setCollegesError('');
     const timer = setTimeout(() => {
       searchApprovedColleges({
         state: selectedState,
@@ -333,10 +352,13 @@ export default function SmartCollegeSelector({ value = {}, onChange }) {
             setActiveIdx(0);
           }
         })
-        .catch(() => {
+        .catch((err) => {
           if (!cancelled) {
             setSuggestions([]);
             setHasSearched(true);
+            setCollegesError(
+              err?.message || 'Unable to fetch matching colleges right now.'
+            );
           }
         })
         .finally(() => {
@@ -355,6 +377,7 @@ export default function SmartCollegeSelector({ value = {}, onChange }) {
     isManualMode,
     value.collegeId,
     value.collegeName,
+    directoryRetryTick,
   ]);
 
   // Debounced duplicate check during manual custom entry
@@ -522,6 +545,22 @@ export default function SmartCollegeSelector({ value = {}, onChange }) {
       </div>
 
       {/* Step 1 & Step 2: State and City */}
+      {(statesError || citiesError) && (
+        <div className="flex items-center justify-between gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[11px] font-medium text-red-700">
+          <span className="flex items-center gap-1.5">
+            <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+            {statesError || citiesError}
+          </span>
+          <button
+            type="button"
+            onClick={() => setDirectoryRetryTick((c) => c + 1)}
+            className="shrink-0 font-semibold underline hover:text-red-900"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <SearchableOptionSelect
           id={`${uid}-state`}
@@ -613,6 +652,23 @@ export default function SmartCollegeSelector({ value = {}, onChange }) {
                 <li className="flex items-center gap-2 px-3 py-2.5 text-xs text-slate-500">
                   <Loader2 className="h-3.5 w-3.5 animate-spin text-indigo-600" />
                   Searching colleges in {selectedCity}...
+                </li>
+              ) : collegesError ? (
+                <li className="flex items-center justify-between gap-2 px-3 py-2.5 text-xs text-red-700">
+                  <span className="flex items-center gap-1.5">
+                    <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                    {collegesError}
+                  </span>
+                  <button
+                    type="button"
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      setDirectoryRetryTick((c) => c + 1);
+                    }}
+                    className="shrink-0 font-semibold underline hover:text-red-900"
+                  >
+                    Retry
+                  </button>
                 </li>
               ) : (
                 <>

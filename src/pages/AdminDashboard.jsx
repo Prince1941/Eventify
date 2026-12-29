@@ -351,7 +351,7 @@ export default function AdminDashboard() {
           </Link>
           <Link
             to="/admin/events"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-indigo-700"
+            className="btn-interactive inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-indigo-700"
           >
             <PlusCircle className="h-4 w-4" />
             Manage Events
@@ -425,7 +425,7 @@ export default function AdminDashboard() {
             </div>
             <Link
               to="/admin/colleges?tab=pending"
-              className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-xl bg-amber-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-amber-700 sm:self-center"
+              className="btn-interactive inline-flex shrink-0 items-center gap-1.5 self-start rounded-xl bg-amber-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-amber-700 sm:self-center"
             >
               Review All Submissions
             </Link>

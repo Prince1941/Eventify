@@ -12,7 +12,8 @@ import {
   Ticket,
   Users,
 } from 'lucide-react';
-import { lazy, Suspense, useState } from 'react';
+import { motion, useReducedMotion, useScroll, useTransform } from 'motion/react';
+import { lazy, Suspense, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import SceneErrorBoundary from '../components/three/SceneBoundary';
 import { useSceneCapabilities } from '../components/three/useSceneCapabilities';
@@ -117,7 +118,30 @@ function StaticHeroFallback({ darkMode }) {
 }
 
 export default function LandingPage() {
-  const { canRender3D, isCompactViewport } = useSceneCapabilities();
+  const { canRender3D, isCompactViewport, isMobile } = useSceneCapabilities();
+  const shouldReduceMotion = useReducedMotion();
+  const heroContainerRef = useRef(null);
+  const { scrollYProgress } = useScroll({
+    target: heroContainerRef,
+    offset: ['start start', 'end start'],
+  });
+  const enableParallax = !shouldReduceMotion && !isMobile;
+  const backdropParallaxY = useTransform(
+    scrollYProgress,
+    [0, 1],
+    enableParallax ? [0, 48] : [0, 0]
+  );
+  const stageParallaxY = useTransform(
+    scrollYProgress,
+    [0, 1],
+    enableParallax ? [0, -34] : [0, 0]
+  );
+  const copyParallaxY = useTransform(
+    scrollYProgress,
+    [0, 1],
+    enableParallax ? [0, -14] : [0, 0]
+  );
+
   const [darkMode, setDarkMode] = useState(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return false;
     return window.matchMedia('(prefers-color-scheme: dark)').matches;
@@ -125,15 +149,17 @@ export default function LandingPage() {
 
   return (
     <div
+      ref={heroContainerRef}
       className={`relative min-h-screen overflow-x-hidden transition-colors duration-300 ${
         darkMode
           ? 'bg-slate-950 text-slate-100'
           : 'bg-gradient-to-br from-slate-50 via-indigo-50/35 to-violet-50/45 text-slate-900'
       }`}
     >
-      {/* Subtle purple/blue ambient gradient glows */}
-      <div
+      {/* Subtle purple/blue ambient gradient glows with gentle scroll parallax */}
+      <motion.div
         aria-hidden="true"
+        style={{ y: backdropParallaxY }}
         className="pointer-events-none fixed inset-0 overflow-hidden"
       >
         <div
@@ -151,7 +177,7 @@ export default function LandingPage() {
             darkMode ? 'bg-blue-600/15' : 'bg-blue-200/35'
           }`}
         />
-      </div>
+      </motion.div>
 
       {/* Top Glass Navigation */}
       <header
@@ -239,7 +265,10 @@ export default function LandingPage() {
       <main className="relative z-10 mx-auto max-w-7xl px-4 pt-10 pb-20 sm:px-6 sm:pt-14 lg:px-8">
         <section className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
           {/* Left Hero Copy & CTAs */}
-          <div className="space-y-6 lg:col-span-6">
+          <motion.div
+            style={{ y: copyParallaxY }}
+            className="space-y-6 lg:col-span-6"
+          >
             <div
               className={`animate-fade-up-1 inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-semibold backdrop-blur-md ${
                 darkMode
@@ -279,7 +308,7 @@ export default function LandingPage() {
             <div className="animate-fade-up-3 flex flex-wrap items-center gap-3.5 pt-1">
               <Link
                 to="/events"
-                className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-6 py-3.5 text-sm font-semibold text-white shadow-lg shadow-indigo-600/25 transition duration-200 hover:-translate-y-0.5 hover:from-indigo-500 hover:to-violet-500"
+                className="btn-interactive inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-6 py-3.5 text-sm font-semibold text-white shadow-lg shadow-indigo-600/25 hover:from-indigo-500 hover:to-violet-500"
               >
                 Explore Events
                 <ArrowRight className="h-4 w-4" />
@@ -287,7 +316,7 @@ export default function LandingPage() {
 
               <Link
                 to="/login"
-                className={`inline-flex items-center gap-2 rounded-xl border px-6 py-3.5 text-sm font-semibold backdrop-blur-md transition duration-200 hover:-translate-y-0.5 ${
+                className={`btn-interactive inline-flex items-center gap-2 rounded-xl border px-6 py-3.5 text-sm font-semibold backdrop-blur-md ${
                   darkMode
                     ? 'border-slate-700 bg-slate-900/75 text-slate-100 hover:border-indigo-400/60 hover:bg-slate-800/80'
                     : 'border-slate-200 bg-white/85 text-slate-800 shadow-xs hover:border-indigo-300 hover:bg-white'
@@ -312,10 +341,13 @@ export default function LandingPage() {
                 Cryptographic QR Attendance &amp; Certificates
               </span>
             </div>
-          </div>
+          </motion.div>
 
           {/* Right Interactive 3D Stage */}
-          <div className="lg:col-span-6">
+          <motion.div
+            style={{ y: stageParallaxY }}
+            className="lg:col-span-6"
+          >
             <div
               className={`relative flex h-[340px] w-full items-center justify-center overflow-hidden rounded-3xl border backdrop-blur-xl transition-colors sm:h-[430px] lg:h-[480px] ${
                 darkMode
@@ -365,7 +397,7 @@ export default function LandingPage() {
                 </span>
               </div>
             </div>
-          </div>
+          </motion.div>
         </section>
 
         {/* Feature Highlights Section */}
@@ -376,10 +408,10 @@ export default function LandingPage() {
               return (
                 <div
                   key={item.title}
-                  className={`rounded-2xl border p-5 backdrop-blur-md transition duration-200 hover:-translate-y-1 ${
+                  className={`card-elevated rounded-2xl border p-5 backdrop-blur-md ${
                     darkMode
                       ? 'border-slate-800 bg-slate-900/65 hover:border-indigo-500/40'
-                      : 'border-slate-200/80 bg-white/80 shadow-xs hover:border-indigo-200 hover:shadow-md'
+                      : 'border-slate-200/80 bg-white/80 shadow-xs hover:border-indigo-200'
                   }`}
                 >
                   <div

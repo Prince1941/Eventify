@@ -56,6 +56,12 @@ flowchart LR
 - **AI Suite (With Deterministic Fallbacks)**: Conversational Eventify AI Assistant (`/assistant`), Feedback Sentiment Analyzer, Historical Popularity Predictor, Schedule Conflict Optimizer, Personalized Recommendations, and Privacy-Safe AI Team Matching (`/student/find-team`).
 - **Enterprise Admin Command Center**: 8-chart Advanced Analytics, idempotent Bulk Operations with retry/CSV export, immutable Activity Logs, and Department-wise Reports.
 
+### ✨ 5. Interactive 3D & Motion UI Experience (Accessibility-First)
+- **3D Landing Hero & Scroll Parallax (`LandingPage`, `HeroEventScene`)**: Lazy-loaded React Three Fiber + Drei 3D showcase (`three`) with floating ticket/calendar/star geometry, mouse parallax, scroll-linked depth layers, Light/Dark mode support, and automatic static fallback when WebGL is disabled, `prefers-reduced-motion` is active, or on small mobile screens.
+- **3D Event Discovery & Spotlight Carousel (`EventCard`, `FeaturedEventsCarousel`)**: Pointer-tracking 3D tilt and soft radial glare on event cards plus an interactive perspective **Featured Campus Spotlight** carousel with keyboard arrow and touch swipe support.
+- **3D Flip Digital QR Tickets & Registration Confirmation (`DigitalEventPassCard`, `RegistrationModal`)**: Front face displays event, venue, student/team details, and approval status; flipping reveals the flat high-contrast scannable `EVTIFY-PASS:` QR code, ticket reference, and check-in instructions—paired with a **Flat View** toggle and Motion 3D registration success reveal.
+- **Dashboards & AI Visuals (`AnimatedBadgeEmblem`, `AdminCapacityScene`, `AiOrbScene`)**: Tactile floating 3D achievement badges, animated KPI counters, live 3D seat-utilization ring on the Admin Dashboard, and stateful `idle` / `processing` / `responding` AI Assistant orb.
+
 ---
 
 ## 🛠️ Quick Start (Up & Running in 5 Minutes)
@@ -114,8 +120,8 @@ eventttt/
 ├── src/
 │   ├── App.jsx                      # React.lazy route-level code splitting across all portals
 │   ├── utils/validation.js          # Strict Indian phone regex + 5-rule password strength evaluator
-│   ├── components/                  # Navbar, Sidebar, SmartCollegeSelector, PasswordStrengthIndicator, Modals...
-│   ├── pages/                       # Student, Organizer, Admin, AI, Venue, College & Public pages
+│   ├── components/                  # EventCard, FeaturedEventsCarousel, DigitalEventPassCard, SmartCollegeSelector, three/*
+│   ├── pages/                       # Landing, Student, Organizer, Admin, AI, Venue, College & Public pages
 │   └── services/                    # Axios API client, college lookup client & storage helpers
 └── server/
     ├── data/aishe-colleges.ndjson.gz # 71,615 deduplicated AISHE institutions (36 States & UTs)

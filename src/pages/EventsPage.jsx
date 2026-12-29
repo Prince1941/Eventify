@@ -2,6 +2,7 @@ import { Loader2, PlusCircle, Search } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import EventCard from '../components/EventCard';
+import FeaturedEventsCarousel from '../components/FeaturedEventsCarousel';
 import RegistrationModal from '../components/RegistrationModal';
 import Toast from '../components/Toast';
 import { useAuth } from '../context/AuthContext';
@@ -153,6 +154,19 @@ export default function EventsPage() {
         <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
           {loadError}
         </div>
+      )}
+
+      {!loading && events.length > 0 && (
+        <FeaturedEventsCarousel
+          events={events}
+          registrationsByEventId={registrationsByEventId}
+          userRole={user?.role}
+          onRegisterClick={
+            user.role === 'student'
+              ? (evt) => setRegisterModalEvent(evt)
+              : undefined
+          }
+        />
       )}
 
       {loading ? (

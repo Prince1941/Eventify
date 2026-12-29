@@ -28,6 +28,7 @@ import AnimatedBadgeEmblem from '../components/AnimatedBadgeEmblem';
 import DigitalEventPassCard from '../components/DigitalEventPassCard';
 import EventCard from '../components/EventCard';
 import EventPassModal from '../components/EventPassModal';
+import FeaturedEventsCarousel from '../components/FeaturedEventsCarousel';
 import RegistrationModal from '../components/RegistrationModal';
 import SmartCollegeSelector from '../components/SmartCollegeSelector';
 import StatsCard from '../components/StatsCard';
@@ -736,8 +737,8 @@ export default function StudentDashboard() {
         )}
       </section>
 
-      <section>
-        <div className="mb-4 flex items-center justify-between gap-2">
+      <section className="space-y-5">
+        <div className="flex items-center justify-between gap-2">
           <h2 className="text-lg font-semibold text-slate-900">
             Featured Upcoming Events
           </h2>
@@ -748,6 +749,15 @@ export default function StudentDashboard() {
             View My Registrations
           </Link>
         </div>
+
+        {!loading && events.length > 0 && (
+          <FeaturedEventsCarousel
+            events={events}
+            registrationsByEventId={registrationsByEventId}
+            userRole={user?.role}
+            onRegisterClick={(evt) => setRegisterModalEvent(evt)}
+          />
+        )}
 
         {loading ? (
           <div className="flex items-center justify-center rounded-2xl border border-slate-200 bg-white p-12 text-slate-500">

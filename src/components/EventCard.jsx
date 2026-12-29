@@ -37,7 +37,13 @@ export default function EventCard({
   showCapacityBar = true,
 }) {
   const cardRef = useRef(null);
-  const [tilt, setTilt] = useState({ rotateX: 0, rotateY: 0, active: false });
+  const [tilt, setTilt] = useState({
+    rotateX: 0,
+    rotateY: 0,
+    glareX: 50,
+    glareY: 50,
+    active: false,
+  });
 
   const categoryBadge =
     CATEGORY_STYLES[event.category] ||
@@ -76,11 +82,17 @@ export default function EventCard({
     const y = (e.clientY - rect.top) / rect.height;
     const rotateY = (x - 0.5) * 7;
     const rotateX = (0.5 - y) * 6;
-    setTilt({ rotateX, rotateY, active: true });
+    setTilt({
+      rotateX,
+      rotateY,
+      glareX: Math.round(x * 100),
+      glareY: Math.round(y * 100),
+      active: true,
+    });
   }
 
   function handleMouseLeave() {
-    setTilt({ rotateX: 0, rotateY: 0, active: false });
+    setTilt({ rotateX: 0, rotateY: 0, glareX: 50, glareY: 50, active: false });
   }
 
   return (
@@ -99,6 +111,15 @@ export default function EventCard({
       }}
       className="group relative flex flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xs hover:border-indigo-200 hover:shadow-xl"
     >
+      {/* Subtle interactive cursor glare */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 z-20 transition-opacity duration-200"
+        style={{
+          opacity: tilt.active ? 1 : 0,
+          background: `radial-gradient(380px circle at ${tilt.glareX}% ${tilt.glareY}%, rgba(255, 255, 255, 0.24), transparent 60%)`,
+        }}
+      />
       <Link to={`/events/${event.id}`} className="relative block overflow-hidden">
         <EventMediaBanner
           image={event.image}

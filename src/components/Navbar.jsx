@@ -253,11 +253,11 @@ export default function Navbar({ isSidebarOpen = false, onToggleSidebar }) {
             )}
           </div>
 
-          <button
+            <button
             type="button"
             onClick={() => setAccountModalOpen(true)}
             title="Edit Profile & Change Password"
-            className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50/90 px-2 py-1 transition hover:border-indigo-200 hover:bg-indigo-50/60 sm:gap-2 sm:px-3 sm:py-1.5"
+            className="btn-interactive flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50/90 px-2 py-1 hover:border-indigo-200 hover:bg-indigo-50/60 sm:gap-2 sm:px-3 sm:py-1.5"
           >
             {isAdmin ? (
               <ShieldCheck className="h-4 w-4 shrink-0 text-amber-600" />
@@ -284,7 +284,7 @@ export default function Navbar({ isSidebarOpen = false, onToggleSidebar }) {
           <button
             type="button"
             onClick={handleLogout}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition-all duration-200 hover:border-red-200 hover:bg-red-50 hover:text-red-700 sm:px-3.5 sm:py-2 sm:text-sm"
+            className="btn-interactive inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs hover:border-red-200 hover:bg-red-50 hover:text-red-700 sm:px-3.5 sm:py-2 sm:text-sm"
           >
             <LogOut className="h-4 w-4" />
             <span className="hidden sm:inline">Logout</span>
