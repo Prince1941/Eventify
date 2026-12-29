@@ -56,9 +56,13 @@ function PageLoadingFallback() {
 }
 
 function HomeRedirect() {
-  const { user, isAuthenticated } = useAuth();
+  const { user, loading, isAuthenticated } = useAuth();
 
-  if (!isAuthenticated) {
+  if (loading) {
+    return <PageLoadingFallback />;
+  }
+
+  if (!isAuthenticated || !user) {
     return <LandingPage />;
   }
 
@@ -83,6 +87,7 @@ export default function App() {
         <Suspense fallback={<PageLoadingFallback />}>
           <Routes>
             <Route path="/" element={<HomeRedirect />} />
+            <Route path="/index.html" element={<Navigate to="/" replace />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/unauthorized" element={<UnauthorizedPage />} />
             <Route path="/verify-certificate" element={<VerifyCertificatePage />} />

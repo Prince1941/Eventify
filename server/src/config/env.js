@@ -45,6 +45,7 @@ export function getEnv() {
     nodeEnv,
     isProduction,
     port: Number(process.env.PORT) || 5001,
+    serveClientDist: process.env.SERVE_CLIENT_DIST === 'true',
     mongoUri,
     jwtSecret,
     jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',
@@ -52,7 +53,6 @@ export function getEnv() {
     appUrl: process.env.APP_URL || 'http://localhost:5173',
     appTimezone: process.env.APP_TIMEZONE || 'Asia/Kolkata',
     seedDemoData: isProduction ? false : process.env.SEED_DEMO_DATA !== 'false',
-    serveClientDist: process.env.SERVE_CLIENT_DIST === 'true',
     emailEnabled: process.env.EMAIL_ENABLED === 'true',
     emailFrom:
       process.env.EMAIL_FROM || 'Eventify Campus <noreply@eventify.local>',

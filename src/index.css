@@ -83,11 +83,26 @@
   transform: rotateY(180deg);
 }
 
+.animate-fade-up-1 {
+  animation: fadeSlideUp 380ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-fade-up-2 {
+  animation: fadeSlideUp 460ms cubic-bezier(0.16, 1, 0.3, 1) 70ms both;
+}
+
+.animate-fade-up-3 {
+  animation: fadeSlideUp 520ms cubic-bezier(0.16, 1, 0.3, 1) 140ms both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-page-enter,
   .animate-modal-enter,
   .animate-toast-enter,
-  .animate-float-subtle {
+  .animate-float-subtle,
+  .animate-fade-up-1,
+  .animate-fade-up-2,
+  .animate-fade-up-3 {
     animation: none;
   }
 }

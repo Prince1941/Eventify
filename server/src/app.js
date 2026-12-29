@@ -132,6 +132,9 @@ export function createApp() {
   app.use('/api/gamification', gamificationRoutes);
   app.use('/api/volunteers', volunteerRoutes);
 
+  // Preserve JSON 404 responses for unknown /api routes even when SPA fallback is active
+  app.use('/api', notFoundHandler);
+
   // Serve built Vite SPA static assets in unified production container when dist/ exists
   if (isProduction || serveClientDist) {
     const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -139,8 +142,14 @@ export function createApp() {
     const indexHtmlPath = path.join(clientDistPath, 'index.html');
     if (fs.existsSync(indexHtmlPath)) {
       app.use(express.static(clientDistPath, { index: false }));
-      app.get(/^\/(?!api(?:\/|$)).*/, (_req, res) => {
-        res.sendFile(indexHtmlPath);
+      app.use((req, res, next) => {
+        if (
+          (req.method === 'GET' || req.method === 'HEAD') &&
+          !req.path.startsWith('/api')
+        ) {
+          return res.sendFile(indexHtmlPath);
+        }
+        return next();
       });
     }
   }
